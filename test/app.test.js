@@ -461,6 +461,14 @@ test('resumos: monta as pastas uma vez por seção e só refaz quando ela cresce
   await worker.run({ force: true });
   assert.equal(folderCalls, 4);
   assert.equal(store.db.folders.find((f) => f.section === folder.section).id, folder.id, 'a pasta que continua é a mesma');
+  const colors = (s) => s.db.folders.map((f) => [f.id, f.color]);
+  assert.equal(store.db.folders.find((f) => f.id === folder.id).color, folder.color, 'e com a mesma cor');
+  assert.notEqual(store.db.folders[0].color, store.db.folders[1].color);
+  for (const f of store.db.folders) delete f.color; // pastas de antes das cores existirem
+  store.save();
+  const reopened = new Store(store.dir);
+  assert.ok(reopened.db.folders.every((f) => Number.isInteger(f.color)));
+  assert.deepEqual(colors(new Store(store.dir)), colors(reopened), 'a cor continua a mesma ao reabrir o app');
   store.removeSection(folder.section);
   assert.equal(store.db.folders.length, 1);
 });

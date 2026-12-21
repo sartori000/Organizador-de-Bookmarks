@@ -119,24 +119,37 @@ header { position: sticky; top: 0; z-index: 2; display: grid; grid-template-colu
 
 /* Aba Resumos */
 #grid.folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 34px 24px; padding-top: 14px; }
-.folder { display: flex; }
+/* Cada pasta tem uma cor só dela, sorteada em store.js, em três tons: todos claros, o da frente o mais claro, com texto escuro. */
+.folder { display: flex; --front: oklch(.9 .085 var(--hue)); --middle: oklch(.83 .11 var(--hue)); --back: oklch(.76 .12 var(--hue)); }
+.folder[data-color="0"] { --hue: 355; }
+.folder[data-color="1"] { --hue: 25; }
+.folder[data-color="2"] { --hue: 52; }
+.folder[data-color="3"] { --hue: 78; }
+.folder[data-color="4"] { --hue: 100; }
+.folder[data-color="5"] { --hue: 128; }
+.folder[data-color="6"] { --hue: 155; }
+.folder[data-color="7"] { --hue: 185; }
+.folder[data-color="8"] { --hue: 225; }
+.folder[data-color="9"] { --hue: 262; }
+.folder[data-color="10"] { --hue: 295; }
+.folder[data-color="11"] { --hue: 328; }
 .folder > button { display: flex; flex-direction: column; width: 100%; padding: 0; text-align: left; }
 .sheets { position: relative; height: 92px; margin: 0 16px; }
-.sheet { position: absolute; inset: 0 0 -30px; padding: 12px 14px; border: 1px solid #ffffff14; border-radius: 12px; background: #232327; font-size: 12.5px; line-height: 1.4; overflow: hidden; transition: transform .4s var(--ease); }
+.sheet { position: absolute; inset: 0 0 -30px; padding: 12px 14px; border-radius: 12px; background: var(--front); color: oklch(.2 .05 var(--hue)); box-shadow: 0 1px 6px #0003; font-size: 12.5px; line-height: 1.4; overflow: hidden; transition: transform .4s var(--ease); }
 .sheet b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sheet span { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.sheet:nth-last-child(3) { transform: translate(9px, 4px) rotate(3.2deg); background: #1b1b1e; }
-.sheet:nth-last-child(2) { transform: translate(-7px, 6px) rotate(-2.6deg); background: #1f1f22; }
+.sheet span { color: oklch(.31 .07 var(--hue)); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.sheet:nth-last-child(3) { transform: translate(9px, 4px) rotate(3.2deg); background: var(--back); }
+.sheet:nth-last-child(2) { transform: translate(-7px, 6px) rotate(-2.6deg); background: var(--middle); }
 .sheet:last-child { transform: translateY(12px); }
 .folder > button:hover .sheet:nth-last-child(3), .folder > button:focus-visible .sheet:nth-last-child(3) { transform: translate(20px, -10px) rotate(6deg); }
 .folder > button:hover .sheet:nth-last-child(2), .folder > button:focus-visible .sheet:nth-last-child(2) { transform: translate(-16px, -7px) rotate(-5deg); transition-delay: .03s; }
 .folder > button:hover .sheet:last-child, .folder > button:focus-visible .sheet:last-child { transform: translateY(-4px); transition-delay: .06s; }
-.pocket { position: relative; flex: 1; display: flex; flex-direction: column; padding: 18px 18px 16px; border: 1px solid var(--line); border-radius: 4px 18px 18px 18px; background: #161618; transition: background .2s, border-color .2s; }
-.pocket::before { content: ''; position: absolute; left: -1px; bottom: calc(100% - 1px); width: 96px; height: 14px; border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 12px 0 0; background: inherit; transition: border-color .2s; }
-.folder > button:hover .pocket, .folder > button:hover .pocket::before { background: #1b1b1e; border-color: #3a3a40; }
+.pocket { position: relative; flex: 1; display: flex; flex-direction: column; padding: 18px 18px 16px; border: 1px solid var(--tweet-line); border-radius: 4px 18px 18px 18px; background: var(--tweet); transition: background .2s, border-color .2s; }
+.pocket::before { content: ''; position: absolute; left: -1px; bottom: calc(100% - 1px); width: 96px; height: 14px; border: 1px solid var(--tweet-line); border-bottom: 0; border-radius: 10px 12px 0 0; background: inherit; transition: border-color .2s; }
+.folder > button:hover .pocket, .folder > button:hover .pocket::before { background: #1b2937; border-color: #5b7085; }
 .pocket h3 { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.3; text-wrap: balance; }
-.pocket p { margin: 8px 0 14px; color: #b9b9c0; font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
-.pocket small { margin-top: auto; color: var(--muted); font-size: 12.5px; }
+.pocket p { margin: 8px 0 14px; color: #c3ced8; font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.pocket small { margin-top: auto; color: #8b98a5; font-size: 12.5px; }
 #folder-head { max-width: 680px; margin: 0 auto; padding: 8px 2px 26px; }
 #folder-head h2 { margin-top: 18px; font-size: 26px; font-weight: 500; line-height: 1.2; text-wrap: balance; }
 #folder-head p { margin: 10px 0 8px; color: #c4c4ca; font-size: 15.5px; line-height: 1.6; }

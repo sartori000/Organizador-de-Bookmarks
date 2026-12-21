@@ -19,7 +19,7 @@ test('todo texto usado na tela está na lista', () => {
   for (const f of ['public/app.js', 'public/embeds.js', 'server.js', 'main.js'])
     for (const [, key] of read(f).matchAll(/\b(?:t|text)\((?:[^'()]*\? )?'([^']+)'/g)) assert.ok(known.has(key), f + ': ' + key);
   const html = read('public/index.html').replace(/<svg hidden>[^]*?<\/svg>\s*<aside/, '<aside').replace(/<head>[^]*<\/head>/, '');
-  const same = new Set(['Salvos', 'Layout Setting', 'Native App', 'Read', 'Google AI Studio', 'Created by:', 'Pepino', 'X', 'Behance', 'Discord', '@pepinobrz', 'pepinobrz', 'be.net/nathansartori', 'nathansartori.framer.website']);
+  const same = new Set(['Bookmarks', 'Layout Setting', 'Native App', 'Read', 'Google AI Studio', 'Created by:', 'Pepino', 'X', 'Behance', 'Discord', '@pepinobrz', 'pepinobrz', 'be.net/nathansartori', 'nathansartori.framer.website']);
   for (const raw of [...html.matchAll(/>([^<>]+)</g), ...html.matchAll(/(?:title|placeholder|aria-label)="([^"]+)"/g)].map((m) => m[1].trim()))
     assert.ok(!raw || known.has(raw) || same.has(raw), 'index.html: ' + raw);
 });

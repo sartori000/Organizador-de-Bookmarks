@@ -41,12 +41,12 @@ export const TEXTS = [
   // atualização do app
   ['Nova atualização', 'New update', 'Nueva actualización'],
   ['Agora não', 'Not now', 'Ahora no'],
-  ['Salvos atualizado para a versão {n}', 'Salvos updated to version {n}', 'Salvos se actualizó a la versión {n}'],
+  ['Bookmarks atualizado para a versão {n}', 'Bookmarks updated to version {n}', 'Bookmarks se actualizó a la versión {n}'],
   ['Ver o que mudou', 'See what changed', 'Ver qué cambió'],
   ['Atualizar', 'Update', 'Actualizar'],
   ['Baixando… {n}%', 'Downloading… {n}%', 'Descargando… {n}%'],
   ['Instalando, já volto…', 'Installing, be right back…', 'Instalando, ya vuelvo…'],
-  ['Não baixou. Tentar de novo', 'Download failed. Try again', 'No se descargó. Reintentar'],
+  ['Não deu certo. Tentar de novo', 'That did not work. Try again', 'No funcionó. Intentar de nuevo'],
   ['Versão {n}', 'Version {n}', 'Versión {n}'],
 
   // andamento
@@ -164,8 +164,8 @@ export const TEXTS = [
   ['Não deu para entrar', 'Could not sign in', 'No se pudo entrar'],
   ['Tudo certo!', 'All set!', '¡Todo listo!'],
   ['Sua conta foi conectada.', 'Your account is connected.', 'Tu cuenta está conectada.'],
-  ['Pode fechar esta aba e voltar para o Salvos.', 'You can close this tab and go back to Salvos.', 'Puedes cerrar esta pestaña y volver a Salvos.'],
-  ['O Salvos já está aberto de outro jeito (a janela preta antiga, por exemplo). Feche a outra e abra de novo.', 'Salvos is already open somewhere else. Close the other one and open it again.', 'Salvos ya está abierto en otro lado. Cierra el otro y ábrelo de nuevo.'],
+  ['Pode fechar esta aba e voltar para o Bookmarks.', 'You can close this tab and go back to Bookmarks.', 'Puedes cerrar esta pestaña y volver a Bookmarks.'],
+  ['O Bookmarks já está aberto de outro jeito (a janela preta antiga, por exemplo). Feche a outra e abra de novo.', 'Bookmarks is already open somewhere else. Close the other one and open it again.', 'Bookmarks ya está abierto en otro lado. Cierra el otro y ábrelo de nuevo.'],
   ['Não deu para abrir: {detail}', 'Could not open: {detail}', 'No se pudo abrir: {detail}'],
 
   // erros

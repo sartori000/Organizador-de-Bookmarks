@@ -1,10 +1,13 @@
 // Janela do aplicativo. O programa em si é o server.js, que roda aqui dentro.
 import { app, BrowserWindow, Menu, dialog, session, shell } from 'electron';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import updater from 'electron-updater';
 
 process.env.SALVOS_DESKTOP = '1';
+process.chdir(os.homedir()); // o navegador aberto por um link herda esta pasta; na do programa, travaria a atualização
 app.setPath('userData', path.join(process.env.DATA_DIR ?? path.join(os.homedir(), '.salvos'), 'janela'));
 
 if (!app.requestSingleInstanceLock()) app.quit(); // já está aberto: a outra janela vem para a frente
@@ -23,8 +26,8 @@ else {
 
   app.whenReady().then(async () => {
     try { await ready; } catch (err) {
-      dialog.showErrorBox('Salvos', err.code === 'EADDRINUSE'
-        ? text('O Salvos já está aberto de outro jeito (a janela preta antiga, por exemplo). Feche a outra e abra de novo.')
+      dialog.showErrorBox('Bookmarks', err.code === 'EADDRINUSE'
+        ? text('O Bookmarks já está aberto de outro jeito (a janela preta antiga, por exemplo). Feche a outra e abra de novo.')
         : text('Não deu para abrir: {detail}', { detail: err.message }));
       return app.exit(1);
     }
@@ -33,7 +36,7 @@ else {
     defaultSession.setUserAgent(defaultSession.getUserAgent().replace(/ (salvos|Electron)\/\S+/gi, ''));
     defaultSession.setPermissionRequestHandler((_, permission, done) => done(permission === 'fullscreen'));
 
-    win = new BrowserWindow({ width: 1440, height: 900, minWidth: 420, minHeight: 500, show: false, backgroundColor: '#0c0c0d', title: 'Salvos' });
+    win = new BrowserWindow({ width: 1440, height: 900, minWidth: 420, minHeight: 500, show: false, backgroundColor: '#0c0c0d', title: 'Bookmarks' });
     win.once('ready-to-show', () => { win.maximize(); win.show(); });
     win.on('closed', () => { win = null; });
     const page = win.webContents;
@@ -55,6 +58,27 @@ else {
     watchUpdates();
   });
 
+  /** Abre o instalador e espera ele descompactar a versão nova ao lado desta (ver build/installer.nsh). */
+  async function prepare(installer) {
+    const folder = `${path.dirname(process.execPath)}-nova`;
+    const ready = path.join(folder, 'pronto');
+    fs.rmSync(ready, { force: true });
+    const child = spawn(installer, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' });
+    let ended = null;
+    child.on('error', (err) => { ended = err; });
+    child.on('exit', (code) => { ended = new Error(`o instalador parou (${code})`); });
+    while (!fs.existsSync(ready)) {
+      if (ended) throw ended;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    child.unref();
+    // Primeira execução com o app ainda aberto: o antivírus examina o programa agora, e não na hora de reabrir.
+    await new Promise((resolve) => {
+      const trial = spawn(path.join(folder, path.basename(process.execPath)), ['-e', '0'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore', timeout: 15_000 });
+      trial.on('error', resolve).on('exit', resolve);
+    });
+  }
+
   /** Procura versão nova no GitHub. Só baixa e instala quando a pessoa clica no botão. */
   function watchUpdates() {
     const { autoUpdater } = updater;
@@ -68,10 +92,11 @@ else {
       if (!['available', 'failed'].includes(update.status)) return;
       Object.assign(update, { status: 'downloading', percent: 0 });
       try {
-        await autoUpdater.downloadUpdate();
+        const [installer] = await autoUpdater.downloadUpdate();
         update.status = 'installing';
-        setTimeout(() => { shutdown(); autoUpdater.quitAndInstall(true, true); }, 1500); // instala em silêncio e abre de novo
-      } catch { update.status = 'failed'; }
+        await prepare(installer);
+        app.quit(); // o instalador estava só esperando isto para trocar a pasta e abrir de novo
+      } catch (err) { console.log('Atualização:', err.message); update.status = 'failed'; }
     });
     check();
     setInterval(check, 3 * 60 * 60_000);

@@ -1,8 +1,8 @@
-# Salvos
+# Bookmarks
 
 Organiza os posts que você salvou no X (Twitter) em seções, com resumos escritos pelo Gemini. Seus salvos e suas chaves ficam só no seu computador.
 
-**[Baixar para Windows](../../releases/latest/download/Instalar-Salvos.exe)**
+**[Baixar para Windows](../../releases/latest/download/Instalar-Bookmarks.exe)**
 
 O Windows pode avisar que o programa é desconhecido, porque ele não tem assinatura paga. Clique em **Mais informações** e em **Executar assim mesmo**.
 

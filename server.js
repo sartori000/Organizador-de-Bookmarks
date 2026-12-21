@@ -103,7 +103,7 @@ function send(res, status, type, body) {
   res.end(body);
 }
 // No aplicativo, o login acontece no navegador: esta é a página que fica lá no fim.
-const goodbye = (error) => `<!doctype html><html lang="${store.lang}"><meta charset="utf-8"><title>Salvos</title><link rel="stylesheet" href="/style.css"><body class="goodbye"><main><h1>${text(error ? 'Não deu para entrar' : 'Tudo certo!')}</h1><p>${error ? text(error).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`) : text('Sua conta foi conectada.')} ${text('Pode fechar esta aba e voltar para o Salvos.')}</p></main></body></html>`;
+const goodbye = (error) => `<!doctype html><html lang="${store.lang}"><meta charset="utf-8"><title>Bookmarks</title><link rel="stylesheet" href="/style.css"><body class="goodbye"><main><h1>${text(error ? 'Não deu para entrar' : 'Tudo certo!')}</h1><p>${error ? text(error).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`) : text('Sua conta foi conectada.')} ${text('Pode fechar esta aba e voltar para o Bookmarks.')}</p></main></body></html>`;
 const json = (res, status, value) => send(res, status, 'application/json', JSON.stringify(value));
 
 async function readJson(req) {

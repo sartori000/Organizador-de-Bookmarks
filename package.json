@@ -1,7 +1,7 @@
 {
   "name": "salvos",
-  "productName": "Salvos",
-  "version": "1.0.1",
+  "productName": "Bookmarks",
+  "version": "1.0.2",
   "description": "Organiza os posts salvos do X em seções",
   "author": "Pepino",
   "private": true,
@@ -37,13 +37,14 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "executableName": "Salvos"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Instalar-Salvos.${ext}",
-      "shortcutName": "Salvos",
+      "artifactName": "Instalar-Bookmarks.${ext}",
+      "shortcutName": "Bookmarks",
       "deleteAppDataOnUninstall": false
     },
     "compression": "maximum"

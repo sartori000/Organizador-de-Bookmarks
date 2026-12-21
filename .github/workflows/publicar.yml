@@ -21,7 +21,7 @@ jobs:
         run: |
           v="v$(node -p "require('./package.json').version")"
           arquivos="$(gh release view "$v" --json assets --jq '.assets[].name' 2> /dev/null || true)"
-          if grep -qx latest.yml <<< "$arquivos" && grep -qx Instalar-Salvos.exe <<< "$arquivos"; then echo "$v já foi publicada"; exit 0; fi
+          if grep -qx latest.yml <<< "$arquivos" && grep -qx Instalar-Bookmarks.exe <<< "$arquivos"; then echo "$v já foi publicada"; exit 0; fi
           # Sobrou pela metade de uma tentativa que falhou: apaga e refaz.
           if gh release view "$v" > /dev/null 2>&1; then gh release delete "$v" --cleanup-tag --yes; fi
           echo "nova=sim" >> "$GITHUB_OUTPUT"
@@ -42,7 +42,8 @@ jobs:
           set -o pipefail
           v="v$(node -p "require('./package.json').version")"
           node -e "import('./public/versions.js').then(({ VERSIONS }) => console.log(VERSIONS[0].pt.map((x) => '- ' + x).join('\n')))" > notas.md
-          gh release create "$v" dist/Instalar-Salvos.exe dist/Instalar-Salvos.exe.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Salvos ${v#v}" --notes-file notas.md --latest 2>&1 | tee erro.log
+          cp dist/Instalar-Bookmarks.exe dist/Instalar-Salvos.exe # o link antigo, de antes do nome Bookmarks, continua baixando a versão mais nova
+          gh release create "$v" dist/Instalar-Bookmarks.exe dist/Instalar-Bookmarks.exe.blockmap dist/latest.yml dist/Instalar-Salvos.exe --target "$GITHUB_SHA" --title "Bookmarks ${v#v}" --notes-file notas.md --latest 2>&1 | tee erro.log
       - name: Mostrar o motivo do erro
         if: failure() && steps.versao.outputs.nova
         run: echo "::error::$(tail -c 1500 erro.log | tr '\r\n' '  ')"

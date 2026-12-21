@@ -177,7 +177,7 @@ function renderUpdate() {
     available: t('Atualizar'),
     downloading: t('Baixando… {n}%', { n: update.percent }),
     installing: t('Instalando, já volto…'),
-    failed: t('Não baixou. Tentar de novo'),
+    failed: t('Não deu certo. Tentar de novo'),
   }[update.status];
   $('update-now').title = t('Versão {n}', { n: update.version });
   $('update-now').disabled = busy;
@@ -373,7 +373,9 @@ function renderFolders() {
     const node = el('button', { onclick: () => { ui.folder = folder; changed(); } },
       el('div', { className: 'sheets' }, ...sheets),
       el('div', { className: 'pocket' }, el('h3', { textContent: folder.title }), el('p', { textContent: folder.synopsis }), el('small', { textContent: folderNote(folder) })));
-    return el('article', { className: 'folder' }, node);
+    const card = el('article', { className: 'folder' }, node);
+    card.dataset.color = folder.color;
+    return card;
   }));
   $('empty').hidden = folders.length > 0;
   $('empty').textContent = $('search').value.trim() ? t('Nenhuma pasta com essas palavras.')
@@ -844,7 +846,7 @@ document.fonts.ready.then(() => state && renderHeader()); // a largura das abas 
 let polling;
 async function poll() {
   try { update(await api(`/api/state?rev=${state?.rev ?? ''}`)); } catch { $('status').textContent = t('O app foi fechado. Abra de novo.'); }
-  polling = setTimeout(poll, state?.update?.status === 'downloading' ? 700 : state?.status.step === 'idle' ? 10_000 : 2_000);
+  polling = setTimeout(poll, ['downloading', 'installing'].includes(state?.update?.status) ? 700 : state?.status.step === 'idle' ? 10_000 : 2_000);
 }
 
 // Primeira vez: começa na língua do computador.
@@ -858,7 +860,7 @@ if (state) {
   // Abriu em uma versão diferente da última vez: confirma que atualizou.
   const before = localStorage.getItem('version') ?? (state.posts.length ? 'antiga' : state.version);
   localStorage.setItem('version', state.version);
-  if (before !== state.version) toast(t('Salvos atualizado para a versão {n}', { n: state.version }), t('Ver o que mudou'), () => { showPane('history'); $('setup').showModal(); }, 15_000);
+  if (before !== state.version) toast(t('Bookmarks atualizado para a versão {n}', { n: state.version }), t('Ver o que mudou'), () => { showPane('history'); $('setup').showModal(); }, 15_000);
 }
 if (state && (!state.connected || !state.hasGemini)) $('setup').showModal();
 poll();

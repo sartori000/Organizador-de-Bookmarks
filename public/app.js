@@ -354,11 +354,9 @@ function folderNote(folder) {
 }
 function visibleFolders() {
   const words = plain($('search').value).split(/\s+/).filter(Boolean);
-  const order = new Map(state.sections.map((s, i) => [s.id, i]));
   return state.folders
     .filter((f) => (ui.section === 'all' || f.section === ui.section) && folderPosts(f).length)
-    .filter((f) => { const text = plain(`${f.title} ${f.synopsis}`); return words.every((w) => text.includes(w)); })
-    .map((f, i) => [f, i]).sort(([a, i], [b, j]) => b.posts.length - a.posts.length || order.get(a.section) - order.get(b.section) || i - j).map(([f]) => f);
+    .filter((f) => { const text = plain(`${f.title} ${f.synopsis}`); return words.every((w) => text.includes(w)); });
 }
 let shownFolders = '';
 const folderKey = () => JSON.stringify(visibleFolders());
@@ -375,6 +373,7 @@ function renderFolders() {
       el('div', { className: 'pocket' }, el('h3', { textContent: folder.title }), el('p', { textContent: folder.synopsis }), el('small', { textContent: folderNote(folder) })));
     const card = el('article', { className: 'folder' }, node);
     card.dataset.color = folder.color;
+    card.dataset.key = folder.id;
     return card;
   }));
   $('empty').hidden = folders.length > 0;
@@ -383,6 +382,14 @@ function renderFolders() {
     : state.status.step !== 'idle' || !state.folders.length ? t('O Gemini está juntando seus salvos em pastas. Elas aparecem aqui sozinhas.')
     : t('Esta seção ainda não tem posts parecidos o bastante para virar uma pasta.');
 }
+// Segurar e arrastar uma pasta muda a ordem, e ela fica assim.
+const folderSort = makeSortable($('grid'), '.folder', (ids) => {
+  const byId = new Map(state.folders.map((f) => [f.id, f]));
+  const slots = state.folders.flatMap((f, i) => (ids.includes(f.id) ? [i] : []));
+  slots.forEach((slot, k) => { state.folders[slot] = byId.get(ids[k]); });
+  shownFolders = folderKey();
+  act('/api/folders/order', { ids });
+}, { scroll: true });
 $('folder-back').onclick = () => { ui.folder = null; changed(); };
 $('another-rescue').onclick = async () => {
   $('another-rescue').disabled = true;
@@ -410,7 +417,7 @@ function show() {
 function refreshList() {
   if (swap.running) return; // a lista nova já vai nascer com os dados atuais
   if (ui.folder) ui.folder = state.folders.find((f) => f.id === ui.folder.id) ?? ui.folder;
-  if (inFolders()) { if (folderKey() !== shownFolders) { buildList(); renderFolders(); } return; }
+  if (inFolders()) { if (!folderSort.active() && folderKey() !== shownFolders) { buildList(); renderFolders(); } return; }
   const next = buildList();
   const now = new Map(next.map((e) => [e.key, e]));
   const kept = list.filter((e) => now.has(e.key));

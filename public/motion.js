@@ -59,12 +59,13 @@ export function flip(parent, change) {
 }
 
 /** Segurar e arrastar para mudar a ordem. Os outros abrem espaço durante o arrasto. */
-export function makeSortable(parent, selector, onDrop) {
+export function makeSortable(parent, selector, onDrop, { scroll = false } = {}) {
   let drag = null;
   let swallow = false; // o clique que o navegador dispara ao soltar não conta
   const keys = () => [...parent.querySelectorAll(selector)].map((n) => n.dataset.key);
 
   function follow(e) {
+    drag.last = e;
     const base = parent.getBoundingClientRect();
     drag.x = e.clientX - base.left;
     drag.y = e.clientY - base.top;
@@ -98,6 +99,16 @@ export function makeSortable(parent, selector, onDrop) {
     drag.node.classList.add('dragging');
     drag.node.setPointerCapture(drag.id);
     follow(e);
+    if (scroll) edges();
+  }
+
+  // Perto da borda de cima ou de baixo da janela, a página rola sozinha para levar até lá.
+  function edges() {
+    if (!drag?.moving) return;
+    const y = drag.last.clientY, edge = 90;
+    const speed = y < edge ? y - edge : y > innerHeight - edge ? y - (innerHeight - edge) : 0;
+    if (speed) { scrollBy(0, speed * 0.3); follow(drag.last); }
+    requestAnimationFrame(edges);
   }
 
   parent.addEventListener('pointerdown', (e) => {

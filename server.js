@@ -77,6 +77,7 @@ const actions = {
   '/api/posts/reference': (b) => { store.setReference(b.id, b.reference); store.save(); },
   '/api/posts/status': (b) => { store.setStatus(b.id, b.status); store.save(); },
   '/api/sections/order': (b) => { store.reorderSections(b.ids); store.save(); },
+  '/api/folders/order': (b) => { store.reorderFolders(b.ids); store.save(); },
   '/api/import-older': () => { start({ older: 400 }); },
   '/api/sections/add': (b) => { store.addSection(b.name, '', false, true); store.save(); },
   '/api/sections/rename': (b) => { store.renameSection(b.id, b.name); store.save(); },

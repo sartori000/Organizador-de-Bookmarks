@@ -469,6 +469,13 @@ test('resumos: monta as pastas uma vez por seção e só refaz quando ela cresce
   const reopened = new Store(store.dir);
   assert.ok(reopened.db.folders.every((f) => Number.isInteger(f.color)));
   assert.deepEqual(colors(new Store(store.dir)), colors(reopened), 'a cor continua a mesma ao reabrir o app');
+  const order = store.db.folders.map((f) => f.id);
+  store.reorderFolders([...order].reverse());
+  assert.deepEqual(store.db.folders.map((f) => f.id), [...order].reverse(), 'a ordem que a pessoa arrastou');
+  assert.throws(() => store.reorderFolders(['nao-existe']));
+  saved.unshift(...Array.from({ length: 10 }, (_, i) => post(130 - i)));
+  await worker.run({ force: true });
+  assert.deepEqual(store.db.folders.map((f) => f.id), [...order].reverse(), 'refazer as pastas não desfaz a ordem');
   store.removeSection(folder.section);
   assert.equal(store.db.folders.length, 1);
 });

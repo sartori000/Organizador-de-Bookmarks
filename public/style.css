@@ -133,6 +133,8 @@ header { position: sticky; top: 0; z-index: 2; display: grid; grid-template-colu
 .folder[data-color="9"] { --hue: 262; }
 .folder[data-color="10"] { --hue: 295; }
 .folder[data-color="11"] { --hue: 328; }
+.folder { touch-action: pan-y; user-select: none; }
+.folder.dragging { position: relative; z-index: 3; cursor: grabbing; filter: drop-shadow(0 18px 30px #000a); }
 .folder > button { display: flex; flex-direction: column; width: 100%; padding: 0; text-align: left; }
 .sheets { position: relative; height: 92px; margin: 0 16px; }
 .sheet { position: absolute; inset: 0 0 -30px; padding: 12px 14px; border-radius: 12px; background: var(--front); color: oklch(.2 .05 var(--hue)); box-shadow: 0 1px 6px #0003; font-size: 12.5px; line-height: 1.4; overflow: hidden; transition: transform .4s var(--ease); }

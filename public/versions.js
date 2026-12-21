@@ -4,9 +4,9 @@ export const VERSIONS = [
   {
     version: '1.0.2',
     date: '2026-12-21',
-    pt: ['O app agora se chama Bookmarks.', 'Resumos com cor: cada pasta tem a sua, e ela não muda mais.', 'Atualização mais rápida: a versão nova é preparada com o app aberto e só fecha na hora da troca.'],
-    en: ['The app is now called Bookmarks.', 'Colorful Summaries: each folder has its own color, and it never changes.', 'Faster updates: the new version is prepared while the app is open and it only closes to switch.'],
-    es: ['La app ahora se llama Bookmarks.', 'Resúmenes con color: cada carpeta tiene el suyo y no cambia más.', 'Actualización más rápida: la versión nueva se prepara con la app abierta y solo se cierra para el cambio.'],
+    pt: ['O app agora se chama Bookmarks.', 'Resumos com cor: cada pasta tem a sua, e ela não muda mais.', 'Segure e arraste uma pasta dos Resumos para mudar a ordem. Ela fica do jeito que você deixar.', 'Atualização mais rápida: a versão nova é preparada com o app aberto e só fecha na hora da troca.'],
+    en: ['The app is now called Bookmarks.', 'Colorful Summaries: each folder has its own color, and it never changes.', 'Hold and drag a Summaries folder to change the order. It stays the way you leave it.', 'Faster updates: the new version is prepared while the app is open and it only closes to switch.'],
+    es: ['La app ahora se llama Bookmarks.', 'Resúmenes con color: cada carpeta tiene el suyo y no cambia más.', 'Mantén y arrastra una carpeta de Resúmenes para cambiar el orden. Se queda como la dejes.', 'Actualización más rápida: la versión nueva se prepara con la app abierta y solo se cierra para el cambio.'],
   },
   {
     version: '1.0.1',

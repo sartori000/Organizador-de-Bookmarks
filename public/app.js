@@ -645,20 +645,19 @@ function setView(change) {
 }
 
 // ---------- rolagem ----------
-// A roda do mouse rola só o que está embaixo dele: a barra da esquerda não passa a rolagem para o feed quando chega no fim,
-// e o feed não continua rolando quando o mouse vai para a barra (e o contrário).
+// A rolagem é a normal do Windows. Quando a barra da esquerda chega no fim, ela para ali e não empurra o feed
+// (overscroll-behavior em style.css). Só corrige o caso em que o Windows ainda manda a rolagem para onde o mouse estava antes.
 const PANELS = '.side-scroll, .versions, #manage-list';
 addEventListener('wheel', (e) => {
-  if (e.ctrlKey || e.defaultPrevented) return;
+  if (e.ctrlKey || !(e.target instanceof Element)) return;
   const under = document.elementFromPoint(e.clientX, e.clientY);
-  if (under?.closest('textarea:focus, iframe')) return;
-  const panel = under?.closest(PANELS);
-  const latched = e.target instanceof Element ? e.target.closest(PANELS) : null;
-  if (!panel && !latched) return; // no feed: a rolagem normal
+  const panel = under?.closest(PANELS) ?? null;
+  const latched = e.target.closest(PANELS);
+  if (panel === latched || under?.closest('iframe')) return; // o caso comum: rola onde o mouse está, do jeito normal
   const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? innerHeight : 1);
   e.preventDefault();
-  if (panel) panel.scrollBy({ top: dy, behavior: Math.abs(dy) >= 50 ? 'smooth' : 'instant' });
-  else if (!document.querySelector('dialog[open]')) scrollBy({ top: dy, behavior: Math.abs(dy) >= 50 ? 'smooth' : 'instant' });
+  if (panel) panel.scrollTop += dy;
+  else if (!document.querySelector('dialog[open]')) scrollBy(0, dy);
 }, { passive: false, capture: true });
 
 // ---------- post-its ----------

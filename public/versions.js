@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.0.8',
+    date: '2026-12-21',
+    pt: ['A barra da esquerda voltou a rolar suave, e continua sem empurrar o feed quando chega no fim.'],
+    en: ['The left bar scrolls smoothly again, and still does not push the feed when it reaches the end.'],
+    es: ['La barra izquierda vuelve a desplazarse suave, y sigue sin empujar el feed al llegar al final.'],
+  },
+  {
     version: '1.0.7',
     date: '2026-12-21',
     pt: ['A roda do mouse rola só onde ele está: a barra da esquerda não empurra mais o feed, e o contrário também.', 'Caixinha de post-its: um clique troca a cor, segurar ou arrastar pega um post-it daquela cor.', 'Um clique no post-it colado abre para escrever.', 'A página não rola mais sozinha depois de soltar um post-it.', 'A folha de cima da caixinha levanta do topo.'],

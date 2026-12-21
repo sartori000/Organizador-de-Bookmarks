@@ -854,5 +854,11 @@ setLanguage(start?.lang ?? (LANGS[system] ? system : 'en'));
 if (start && !start.lang) await api('/api/lang', { lang: language() }).catch(() => {});
 showLanguage();
 await act('/api/sync', {});
+if (state) {
+  // Abriu em uma versão diferente da última vez: confirma que atualizou.
+  const before = localStorage.getItem('version') ?? (state.posts.length ? 'antiga' : state.version);
+  localStorage.setItem('version', state.version);
+  if (before !== state.version) toast(t('Salvos atualizado para a versão {n}', { n: state.version }), t('Ver o que mudou'), () => { showPane('history'); $('setup').showModal(); }, 15_000);
+}
 if (state && (!state.connected || !state.hasGemini)) $('setup').showModal();
 poll();

@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.0.1',
+    date: '2026-12-21',
+    pt: ['Depois de atualizar, o app confirma a versão nova e mostra o que mudou.'],
+    en: ['After updating, the app confirms the new version and shows what changed.'],
+    es: ['Después de actualizar, la app confirma la versión nueva y muestra qué cambió.'],
+  },
+  {
     version: '1.0.0',
     date: '2026-12-21',
     pt: [

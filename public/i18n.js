@@ -41,6 +41,8 @@ export const TEXTS = [
   // atualização do app
   ['Nova atualização', 'New update', 'Nueva actualización'],
   ['Agora não', 'Not now', 'Ahora no'],
+  ['Salvos atualizado para a versão {n}', 'Salvos updated to version {n}', 'Salvos se actualizó a la versión {n}'],
+  ['Ver o que mudou', 'See what changed', 'Ver qué cambió'],
   ['Atualizar', 'Update', 'Actualizar'],
   ['Baixando… {n}%', 'Downloading… {n}%', 'Descargando… {n}%'],
   ['Instalando, já volto…', 'Installing, be right back…', 'Instalando, ya vuelvo…'],

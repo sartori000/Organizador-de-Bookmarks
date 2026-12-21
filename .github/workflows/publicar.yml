@@ -20,7 +20,11 @@ jobs:
       - id: versao
         run: |
           v="v$(node -p "require('./package.json').version")"
-          if gh release view "$v" > /dev/null 2>&1; then echo "$v já foi publicada"; else echo "nova=sim" >> "$GITHUB_OUTPUT"; fi
+          arquivos="$(gh release view "$v" --json assets --jq '.assets[].name' 2> /dev/null || true)"
+          if grep -qx latest.yml <<< "$arquivos" && grep -qx Instalar-Salvos.exe <<< "$arquivos"; then echo "$v já foi publicada"; exit 0; fi
+          # Sobrou pela metade de uma tentativa que falhou: apaga e refaz.
+          if gh release view "$v" > /dev/null 2>&1; then gh release delete "$v" --cleanup-tag --yes; fi
+          echo "nova=sim" >> "$GITHUB_OUTPUT"
       - if: steps.versao.outputs.nova
         uses: actions/setup-node@v7
         with:

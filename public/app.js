@@ -690,7 +690,7 @@ function renderPad() {
   const base = block(cy, H, [5, 10, 15]);
   const sheet = block(cy, 2.2, []); // a folha de cima, fininha, em cima do bloco
   const hinge = sheet.top.reduce((m, p) => (p[0] < m[0] ? p : m)); // o canto de trás, à esquerda: a folha levanta a partir dele
-  $('pad').innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${base.art}<g class="sheet" style="transform-origin: ${hinge[0].toFixed(1)}px ${hinge[1].toFixed(1)}px">${sheet.art}</g></svg>`;
+  $('pad').innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${base.art}<g class="pad-sheet" style="transform-origin: ${hinge[0].toFixed(1)}px ${hinge[1].toFixed(1)}px">${sheet.art}</g></svg>`;
 }
 renderPad();
 function findNote(id) {
@@ -763,11 +763,13 @@ function carry(e, { id, text, from, node, area, start, color = 0, onClick }) {
   let last = e;
   let ended = false;
   let armed = false; // só rola sozinho depois que o post-it sai da borda onde começou (a caixinha fica na borda de baixo)
+  const mark = (box, on) => box?.closest('.item')?.classList.toggle('note-target', on);
   const lift = () => {
     if (flying || ended) return;
     carrying = { id };
     flying = el('div', { className: 'note flying' }, el('textarea', { value: text, tabIndex: -1, readOnly: true }));
     flying.dataset.color = (from ? findNote(id)?.note.color : color) ?? 0;
+    document.body.style.setProperty('--carry', PAD[flying.dataset.color][0]); // o contorno do tweet na cor do post-it
     flying.style.width = `${rect.width}px`;
     flying.style.height = `${rect.height}px`;
     document.body.append(flying);
@@ -779,7 +781,8 @@ function carry(e, { id, text, from, node, area, start, color = 0, onClick }) {
     flying.style.left = `${ev.clientX - grab.x}px`;
     flying.style.top = `${ev.clientY - grab.y}px`;
     const next = boxAt(ev.clientX, ev.clientY);
-    if (next !== target) { target?.classList.remove('note-target'); next?.classList.add('note-target'); target = next; }
+    // O contorno vai no tweet inteiro (.item): na conversa, o tweet aberto fica dentro de uma caixa que cortaria o contorno.
+    if (next !== target) { mark(target, false); mark(next, true); target = next; }
   };
   const edges = () => { // perto da borda da janela, a página rola para levar o post-it até lá
     if (!flying || ended) return;
@@ -809,7 +812,7 @@ function carry(e, { id, text, from, node, area, start, color = 0, onClick }) {
       return;
     }
     if (ev.type !== 'pointerup') { // a janela perdeu o mouse no meio: tudo volta como estava
-      target?.classList.remove('note-target');
+      mark(target, false);
       document.body.classList.remove('noting');
       flying.remove();
       carrying = null;
@@ -818,7 +821,7 @@ function carry(e, { id, text, from, node, area, start, color = 0, onClick }) {
     }
     follow(ev);
     const box = target;
-    target?.classList.remove('note-target');
+    mark(target, false);
     document.body.classList.remove('noting');
     const done = () => { flying.remove(); carrying = null; };
     if (!box) {

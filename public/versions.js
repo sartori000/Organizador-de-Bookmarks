@@ -4,9 +4,9 @@ export const VERSIONS = [
   {
     version: '1.0.9',
     date: '2026-12-21',
-    pt: ['No histórico de atualizações, quando acha uma versão nova, o botão vira "Atualizar para a versão…" e já atualiza dali.'],
-    en: ['In the update history, when a new version is found, the button turns into "Update to version…" and updates right there.'],
-    es: ['En el historial de actualizaciones, cuando encuentra una versión nueva, el botón se vuelve "Actualizar a la versión…" y actualiza desde ahí.'],
+    pt: ['No histórico de atualizações, quando acha uma versão nova, o botão vira "Atualizar para a versão…" e já atualiza dali.', 'A folha de cima da caixinha de post-its agora fica certinha em cima do bloco.', 'Enquanto você arrasta um post-it, o contorno do tweet fica da cor dele, e aparece também nos tweets de conversa.'],
+    en: ['In the update history, when a new version is found, the button turns into "Update to version…" and updates right there.', 'The top sheet of the sticky note pad now sits right on top of the block.', 'While dragging a note, the tweet outline takes its color, and it also shows on conversation tweets.'],
+    es: ['En el historial de actualizaciones, cuando encuentra una versión nueva, el botón se vuelve "Actualizar a la versión…" y actualiza desde ahí.', 'La hoja de arriba del bloc de notas ahora queda justo encima del bloque.', 'Mientras arrastras una nota, el contorno del tweet toma su color, y también aparece en los tweets de conversación.'],
   },
   {
     version: '1.0.8',

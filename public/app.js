@@ -8,7 +8,7 @@ const BATCH = 12;
 const MIN_COLUMN = 250;  // o embed do X não fica bom mais estreito que isso
 const GOOD_COLUMN = 320; // largura confortável, usada enquanto a pessoa não escolhe
 const MAX_COLUMNS = 6;
-const TABS = [['recent', 'Recentes'], ['oldest', 'Antigos'], ['discover', 'Descobrir'], ['folders', 'Resumos'], ['rescue', 'Resgate'], ['refs', 'Referências'], ['favorites', 'Favoritos']];
+const TABS = [['recent', 'Recentes'], ['oldest', 'Antigos'], ['discover', 'Descobrir'], ['folders', 'Resumos'], ['rescue', 'Revisitar'], ['refs', 'Referências'], ['favorites', 'Favoritos']];
 const COLORS = ['#ffd166', '#5fd38d', '#6cb9ff', '#ff8fa3', '#c6a0ff', '#ffb27a']; // um por status, na ordem da lista
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('visual')) ?? {}; } catch { return {}; } })();
@@ -390,6 +390,16 @@ const folderSort = makeSortable($('grid'), '.folder', (ids) => {
   shownFolders = folderKey();
   act('/api/folders/order', { ids });
 }, { scroll: true });
+// O degradê da barra da esquerda só aparece do lado em que ainda tem coisa para rolar.
+const side = document.querySelector('.side-scroll');
+const fades = () => {
+  side.classList.toggle('more-above', side.scrollTop > 2);
+  side.classList.toggle('more-below', side.scrollTop + side.clientHeight < side.scrollHeight - 2);
+};
+side.addEventListener('scroll', fades, { passive: true });
+new ResizeObserver(fades).observe(side);
+new MutationObserver(fades).observe(side, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'inert'] });
+for (const fold of side.querySelectorAll('.fold')) fold.addEventListener('transitionend', fades);
 $('folder-back').onclick = () => { ui.folder = null; changed(); };
 $('another-rescue').onclick = async () => {
   $('another-rescue').disabled = true;

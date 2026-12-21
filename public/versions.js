@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.0.4',
+    date: '2026-12-21',
+    pt: ['A aba Resgate agora se chama Revisitar.', 'Pastas dos Resumos com 20 cores, vermelho incluído.', 'Barra da esquerda sem a barrinha de rolagem: um degradê mostra quando tem mais coisa para ver.'],
+    en: ['The Rediscover tab is now called Revisit.', 'Summaries folders in 20 colors, red included.', 'Left sidebar without the scrollbar: a fade shows when there is more to see.'],
+    es: ['La pestaña Rescate ahora se llama Revisitar.', 'Carpetas de Resúmenes con 20 colores, rojo incluido.', 'Barra de la izquierda sin la barra de desplazamiento: un degradado muestra cuando hay más para ver.'],
+  },
+  {
     version: '1.0.3',
     date: '2026-12-21',
     pt: ['A setinha ao lado de Seções, Status e Autores agora abre e fecha.'],

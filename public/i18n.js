@@ -9,7 +9,7 @@ export const TEXTS = [
   ['Antigos', 'Oldest', 'Antiguos'],
   ['Descobrir', 'Discover', 'Descubrir'],
   ['Resumos', 'Summaries', 'Resúmenes'],
-  ['Resgate', 'Rediscover', 'Rescate'],
+  ['Revisitar', 'Revisit', 'Revisitar'],
   ['Referências', 'References', 'Referencias'],
   ['Favoritos', 'Favorites', 'Favoritos'],
   ['Filtros', 'Filters', 'Filtros'],

@@ -1,0 +1,31 @@
+# A cada envio, monta o instalador e publica a versão. Se a versão do package.json já saiu, não faz nada.
+name: Publicar versão
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publicar
+jobs:
+  publicar:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: versao
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if gh release view "$v" > /dev/null 2>&1; then echo "$v já foi publicada"; else echo "nova=sim" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.versao.outputs.nova
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: steps.versao.outputs.nova
+        run: npm ci
+      - if: steps.versao.outputs.nova
+        run: npx electron-builder --win nsis --publish always -c.publish.provider=github -c.publish.owner="$GITHUB_REPOSITORY_OWNER" -c.publish.repo="${GITHUB_REPOSITORY#*/}" -c.publish.releaseType=release

@@ -1,0 +1,858 @@
+import { createEmbeds, knownHeight } from '/embeds.js';
+import { t, locale, language, setLanguage, LANGS } from '/i18n.js';
+import { VERSIONS } from '/versions.js';
+import { leave, flip, swap, rise, makeSortable, makeDraggable } from '/motion.js';
+
+const $ = (id) => document.getElementById(id);
+const BATCH = 12;
+const MIN_COLUMN = 250;  // o embed do X não fica bom mais estreito que isso
+const GOOD_COLUMN = 320; // largura confortável, usada enquanto a pessoa não escolhe
+const MAX_COLUMNS = 6;
+const TABS = [['recent', 'Recentes'], ['oldest', 'Antigos'], ['discover', 'Descobrir'], ['folders', 'Resumos'], ['rescue', 'Resgate'], ['refs', 'Referências'], ['favorites', 'Favoritos']];
+const COLORS = ['#ffd166', '#5fd38d', '#6cb9ff', '#ff8fa3', '#c6a0ff', '#ffb27a']; // um por status, na ordem da lista
+
+const saved = (() => { try { return JSON.parse(localStorage.getItem('visual')) ?? {}; } catch { return {}; } })();
+const ui = {
+  view: saved.view === 'feed' ? 'feed' : 'gallery',
+  columns: saved.columns ?? null,
+  sort: ['custom', 'asc'].includes(saved.sort) ? saved.sort : 'desc',
+  tab: 'recent', section: 'all', author: null, status: null, folder: null, seed: Math.random(),
+};
+const inFolders = () => ui.tab === 'folders' && !ui.folder; // a aba Resumos com as pastas fechadas
+const remember = () => localStorage.setItem('visual', JSON.stringify({ view: ui.view, columns: ui.columns, sort: ui.sort }));
+let state = null;
+let list = [];         // entradas da grade: um post, ou uma conversa com vários salvos
+let placed = 0;        // quantas já estão na grade
+let columns = [];
+let cards = new Map(); // chave da entrada -> cartão
+const similar = { text: '', ids: [] }; // resultado da busca por assunto
+
+const plain = (s) => (s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const number = (n) => n.toLocaleString(locale());
+const icon = (name) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+};
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// ---------- comunicação com o app local ----------
+async function api(path, body) {
+  const res = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+async function act(path, body) {
+  try { update(await api(path, body)); return true; } catch (err) { toast(err.message); return false; }
+}
+function update(next) {
+  const first = !state;
+  const fresh = Boolean(next.posts);
+  if (state && !state.connected && next.connected && next.hasGemini) $('setup').close(); // acabou de entrar pelo navegador
+  state = { ...next, posts: next.posts ?? state.posts };
+  state.statuses = state.statuses.map((s) => ({ ...s, name: t(s.name) })); // os que vêm com o app têm tradução pronta
+  if (!['all', 'none'].includes(ui.section) && !state.sections.some((s) => s.id === ui.section)) ui.section = 'all';
+  if (ui.status && !state.statuses.some((s) => s.id === ui.status)) ui.status = null;
+  renderStatus();
+  if (!fresh) return;
+  renderSidebar();
+  if (first) { renderHeader(); show(); } else refreshList();
+}
+
+// ---------- barra lateral ----------
+function chip(label, count, active, onclick, key) {
+  const node = el('button', { className: 'chip', onclick }, el('span', { textContent: label }), el('span', { className: 'count', textContent: number(count) }));
+  node.setAttribute('aria-pressed', active);
+  if (key) node.dataset.key = key;
+  return node;
+}
+function dot(i) {
+  const node = el('i', { className: 'dot' });
+  node.style.background = COLORS[i % COLORS.length];
+  return node;
+}
+function renderSidebar() {
+  if (sortable.active()) return;
+  const bySection = new Map();
+  const byAuthor = new Map();
+  const byStatus = {};
+  let none = 0;
+  for (const p of state.posts) {
+    if (!p.sections.length) none++;
+    if (p.status) byStatus[p.status] = (byStatus[p.status] ?? 0) + 1;
+    for (const s of p.sections) bySection.set(s, (bySection.get(s) ?? 0) + 1);
+    if (p.author) {
+      const entry = byAuthor.get(p.author.handle) ?? { ...p.author, count: 0 };
+      entry.count++;
+      byAuthor.set(p.author.handle, entry);
+    }
+  }
+  const only = (filter) => () => { Object.assign(ui, { section: 'all', author: null, status: null }, filter, { folder: null });
+    if (ui.tab === 'rescue' || (ui.tab === 'folders' && (ui.author || ui.status || ui.section === 'none'))) ui.tab = 'recent';
+    changed();
+  };
+  const total = (s) => bySection.get(s.id) ?? 0;
+  const sections = [...state.sections];
+  if (ui.sort === 'desc') sections.sort((a, b) => total(b) - total(a));
+  if (ui.sort === 'asc') sections.sort((a, b) => total(a) - total(b));
+  $('sections').replaceChildren(
+    chip(t('Todos'), state.posts.length, ui.section === 'all' && !ui.author && !ui.status, only({})),
+    ...sections.map((s) => {
+      const node = chip(s.name, total(s), ui.section === s.id, only({ section: s.id }), s.id);
+      node.classList.add('drag');
+      return node;
+    }),
+    ...(none ? [chip(t('Sem seção'), none, ui.section === 'none', only({ section: 'none' }), 'none')] : []),
+    el('button', { className: 'chip add', textContent: t('+ Nova'), onclick: addSection }));
+  $('sections-total').textContent = `(${state.sections.length})`;
+  for (const b of $('sort').children) b.setAttribute('aria-pressed', b.dataset.sort === ui.sort);
+
+  $('statuses').replaceChildren(...state.statuses.map(({ id, name }, i) => {
+    const node = chip(name, byStatus[id] ?? 0, ui.status === id, only({ status: ui.status === id ? null : id }));
+    node.prepend(dot(i));
+    return node;
+  }));
+  $('statuses-total').textContent = `(${state.statuses.length})`;
+
+  const authors = [...byAuthor.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  $('authors-total').textContent = `(${number(authors.length)})`;
+  $('authors').replaceChildren(...authors.slice(0, 30).map((a) =>
+    chip(a.name, a.count, ui.author === a.handle, only({ author: ui.author === a.handle ? null : a.handle }))));
+}
+const sortable = makeSortable($('sections'), '.drag', (keys) => {
+  ui.sort = 'custom';
+  remember();
+  state.sections.sort((a, b) => keys.indexOf(a.id) - keys.indexOf(b.id));
+  renderSidebar();
+  act('/api/sections/order', { ids: keys });
+});
+
+// Segurar um post e soltar em uma seção: ele entra nela e continua nas que já tinha.
+makeDraggable($('grid'), {
+  handle: '.under, .bar',
+  target: (x, y) => document.elementFromPoint(x, y)?.closest('#sections .drag') ?? null,
+  scroller: $('sections').closest('.side-scroll'),
+  start(handle) {
+    const { id } = handle.dataset;
+    const post = state.posts.find((p) => p.id === id);
+    if (!post) return null;
+    const head = document.querySelector('.box .head > [aria-expanded]');
+    if (head.getAttribute('aria-expanded') !== 'true') head.click();
+    // Em tela estreita a barra fica escondida: abre só durante o arrasto.
+    const opened = getComputedStyle($('open-menu')).display !== 'none' && !document.body.classList.contains('menu-open');
+    if (opened) document.body.classList.add('menu-open');
+    return {
+      post,
+      ghost: el('div', { className: 'ghost-post' }, el('b', { textContent: post.author?.name ?? 'Post' }), el('span', { textContent: post.summary || post.text || t('Post sem texto') })),
+      end: () => opened && document.body.classList.remove('menu-open'),
+    };
+  },
+  has: ({ post }, chip) => post.sections.includes(chip.dataset.key),
+  async drop({ post }, chip) {
+    const section = state.sections.find((s) => s.id === chip.dataset.key);
+    const before = state.posts.find((p) => p.id === post.id)?.sections;
+    if (!section || !before) return;
+    if (before.includes(section.id)) { toast(t('Já está em {name}', { name: section.name })); return; }
+    if (!await act('/api/posts/sections', { id: post.id, sections: [...before, section.id] })) return;
+    const node = [...$('sections').children].find((n) => n.dataset.key === section.id);
+    node?.animate([{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    toast(t('Também está em {name}', { name: section.name }), t('Desfazer'), () => act('/api/posts/sections', { id: post.id, sections: before }));
+  },
+});
+
+function renderUpdate() {
+  const { update } = state;
+  $('update').hidden = !update;
+  if (!update) return;
+  const busy = ['downloading', 'installing'].includes(update.status);
+  $('update-later').hidden = busy;
+  $('update-now').querySelector('span').textContent = {
+    available: t('Atualizar'),
+    downloading: t('Baixando… {n}%', { n: update.percent }),
+    installing: t('Instalando, já volto…'),
+    failed: t('Não baixou. Tentar de novo'),
+  }[update.status];
+  $('update-now').title = t('Versão {n}', { n: update.version });
+  $('update-now').disabled = busy;
+  $('update-now').style.setProperty('--done', `${update.status === 'installing' ? 100 : update.status === 'downloading' ? update.percent : 0}%`);
+}
+$('update-later').onclick = async () => {
+  try { await api('/api/update/later', {}); state.update = null; await $('update').animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 200, easing: 'ease-in' }).finished; renderUpdate(); } catch (err) { toast(err.message); }
+};
+$('update-now').onclick = async () => {
+  try { state.update = (await api('/api/update', {})).update; renderUpdate(); clearTimeout(polling); poll(); } catch (err) { toast(err.message); }
+};
+function renderStatus() {
+  renderUpdate();
+  const { status } = state;
+  const parts = [];
+  if (status.step === 'reading') parts.push(t('Lendo seus salvos no X…'));
+  if (status.step === 'organizing') parts.push(t('Organizando, faltam {n}', { n: number(status.pending) }));
+  if (status.step === 'founding') parts.push(t('Descobrindo os assuntos dos seus salvos para criar as seções…'));
+  if (status.step === 'folders') parts.push(status.pending === 1 ? t('Montando as pastas da aba Resumos, falta 1 seção') : t('Montando as pastas da aba Resumos, faltam {n} seções', { n: number(status.pending) }));
+  if (status.step === 'translating') parts.push(t('Traduzindo, faltam {n} textos', { n: number(status.pending) }));
+  if (status.step === 'art') parts.push(t('Separando as artes para Referências…'));
+  if (status.step === 'grouping') parts.push(status.pending ? t('Conferindo as seções novas, faltam {n}', { n: number(status.pending) }) : t('Procurando assuntos em comum…'));
+  if (status.xError) parts.push(t(status.xError));
+  if (status.geminiError) parts.push(t(status.geminiError));
+  if (!parts.length && status.indexing) parts.push(t('Seus salvos já estão todos aqui. A busca por assunto ainda vai estudar {n} deles', { n: number(status.indexing) }));
+  if (!parts.length && state.lastSync) {
+    const cost = state.costThisMonth.toLocaleString(locale(), { style: 'currency', currency: 'USD' });
+    parts.push(t('Última busca: {date}. Gasto estimado no X este mês: {cost}', { date: new Date(state.lastSync).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' }), cost }));
+  }
+  $('status').textContent = parts.join(' ');
+  $('account').textContent = state.connected ? `@${state.username}` : t('X não conectado');
+  $('refresh').disabled = status.step === 'reading' || !state.connected;
+  $('refresh').classList.toggle('busy', status.step !== 'idle');
+  $('redirect').textContent = state.redirectUri;
+  $('login').hidden = !state.hasXClient;
+  $('login').textContent = state.connected ? t('Entrar no X de novo') : t('Entrar com o X');
+  $('config').xClientId.placeholder = state.hasXClient ? t('já salvo') : '';
+  $('config').geminiKey.placeholder = state.hasGemini ? t('já salva') : '';
+  $('older').hidden = !state.hasOlder || status.step === 'reading' || placed < list.length || !list.length || ui.tab !== 'recent' || ui.section !== 'all' || ui.author || ui.status || Boolean($('search').value);
+}
+
+// ---------- cabeçalho ----------
+$('tabs').append(el('span', { className: 'thumb' }), ...TABS.map(([id, label]) => {
+  const button = el('button', { textContent: label, onclick: () => {
+    ui.tab = id;
+    ui.folder = null;
+    if (id === 'discover') ui.seed = Math.random();
+    if (['rescue', 'refs', 'folders'].includes(id)) Object.assign(ui, { section: 'all', author: null, status: null });
+    changed();
+  } });
+  button.dataset.tab = id;
+  return button;
+}));
+function renderHeader() {
+  for (const b of $('tabs').querySelectorAll('button')) {
+    if (b.dataset.tab !== ui.tab) { b.removeAttribute('aria-current'); continue; }
+    b.setAttribute('aria-current', 'true');
+    const thumb = $('tabs').firstElementChild;
+    thumb.style.width = `${b.offsetWidth}px`;
+    thumb.style.transform = `translateX(${b.offsetLeft}px)`;
+    if (b.offsetLeft < $('tabs').scrollLeft || b.offsetLeft + b.offsetWidth > $('tabs').scrollLeft + $('tabs').clientWidth) $('tabs').scrollTo({ left: b.offsetLeft - 20, behavior: 'smooth' });
+  }
+  const gallery = ui.view === 'gallery';
+  $('view').querySelector('span').textContent = gallery ? 'Feed View' : 'Gallery View';
+  $('view').querySelector('use').setAttribute('href', gallery ? '#i-feed' : '#i-gallery');
+  $('view').setAttribute('aria-label', gallery ? t('Trocar para Feed View') : t('Trocar para Gallery View'));
+  $('layout').classList.toggle('closed', !gallery);
+  $('layout').inert = !gallery;
+  const now = galleryColumns();
+  $('fewer').disabled = now <= 1;
+  $('more-cols').disabled = now >= maxColumns();
+  $('steps').setAttribute('aria-label', t(now === 1 ? '{n} coluna' : '{n} colunas', { n: now }));
+  // Um quadradinho por coluna: os novos crescem, os que sobram encolhem.
+  const boxes = [...$('steps').children].filter((b) => !b.classList.contains('out'));
+  for (const b of boxes.slice(now)) { b.classList.add('out'); setTimeout(() => b.remove(), 260); }
+  for (let i = boxes.length; i < now; i++) {
+    const b = el('i', { className: 'out' });
+    $('steps').append(b);
+    b.offsetWidth; // força o ponto de partida da animação
+    b.classList.remove('out');
+  }
+}
+
+// ---------- lista ----------
+const hash = (id) => { let h = ui.seed * 2 ** 32 | 0; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const age = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0); // ids do X crescem com o tempo
+
+/** Vai para o painel de referências? O que a pessoa marcou à mão vale mais que o palpite do app. */
+function isReference(p) {
+  const visual = p.media && state.sections.some((s) => s.visual && p.sections.includes(s.id));
+  return p.ref ?? Boolean(p.art || visual);
+}
+
+function filterPosts() {
+  const query = $('search').value.trim();
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  const names = new Map(state.sections.map((s) => [s.id, s.name]));
+  if (ui.tab === 'rescue' && !words.length) {
+    const byId = new Map(state.posts.map((p) => [p.id, p]));
+    return { found: state.rescue.map((id) => byId.get(id)).filter(Boolean), exact: 0 };
+  }
+  const folder = ui.folder && new Set(ui.folder.posts);
+  const base = inFolders() ? [] : state.posts.filter((p) => {
+    if (folder) { if (!folder.has(p.id)) return false; } else
+    if (ui.section === 'none' ? p.sections.length : ui.section !== 'all' && !p.sections.includes(ui.section)) return false;
+    if (ui.author && p.author?.handle !== ui.author) return false;
+    if (ui.status && p.status !== ui.status) return false;
+    if (ui.tab === 'favorites' && !p.favorite) return false;
+    if (ui.tab === 'refs' && !isReference(p)) return false;
+    return true;
+  });
+  const found = !words.length ? base : base.filter((p) => {
+    const text = plain([p.text, p.summary, p.author?.name, p.author?.handle, ...p.sections.map((s) => names.get(s)), ...p.links.flatMap((l) => [l.title, l.url])].join(' '));
+    return words.every((w) => text.includes(w));
+  });
+  if (folder) found.sort((a, b) => ui.folder.posts.indexOf(a.id) - ui.folder.posts.indexOf(b.id));
+  if (ui.tab === 'oldest') found.reverse();
+  if (ui.tab === 'discover') found.sort((a, b) => hash(a.id) - hash(b.id));
+  const exact = found.length;
+  if (words.length && similar.text === query) {
+    const has = new Set(found.map((p) => p.id));
+    const byId = new Map(base.map((p) => [p.id, p]));
+    for (const id of similar.ids) if (byId.has(id) && !has.has(id)) found.push(byId.get(id));
+  }
+  return { found, exact };
+}
+
+/** Junta os salvos da mesma conversa em uma entrada só, com o post principal primeiro. */
+function buildList() {
+  const { found, exact } = filterPosts();
+  renderCaption(found.length, exact);
+  const conversations = new Map();
+  for (const p of state.posts) if (p.conversation) conversations.set(p.conversation, [...(conversations.get(p.conversation) ?? []), p]);
+  const done = new Set();
+  const entries = [];
+  for (const p of found) {
+    const key = p.conversation ?? p.id;
+    if (done.has(key)) continue;
+    done.add(key);
+    const posts = [...(conversations.get(key) ?? [p])].sort((a, b) => age(a.id, b.id));
+    entries.push({ key, posts, signature: posts.map((x) => x.id).join() });
+  }
+  return entries;
+}
+
+function renderCaption(total, exact) {
+  const query = $('search').value.trim();
+  let text = '';
+  if (query && total) {
+    const more = total - exact;
+    text = [exact && t('{n} com essas palavras', { n: number(exact) }), more && t('{n} parecidos pelo assunto', { n: number(more) })].filter(Boolean).join(t(' e '));
+  } else if (ui.tab === 'rescue' && total) text = t('Salvos antigos para rever. Na segunda-feira chegam outros.');
+  else if (ui.tab === 'refs' && total) text = t('{n} referências visuais. Clique na imagem embaixo de um post para tirar daqui ou colocar.', { n: number(total) });
+  else if (inFolders() && !query && visibleFolders().length) text = t('Salvos que falam da mesma coisa, juntos em pastas com um resumo do que tem dentro.');
+  $('caption').firstElementChild.textContent = text;
+  $('caption').hidden = !text;
+  $('another-rescue').hidden = ui.tab !== 'rescue' || Boolean(query);
+  const { folder } = ui;
+  $('folder-head').hidden = !folder;
+  if (folder) {
+    const [, title, synopsis, small] = $('folder-head').children;
+    title.textContent = folder.title;
+    synopsis.textContent = folder.synopsis;
+    small.textContent = folderNote(folder);
+  }
+}
+
+// ---------- pastas da aba Resumos ----------
+const folderPosts = (folder) => { const wanted = new Map(folder.posts.map((id, i) => [id, i])); return state.posts.filter((p) => wanted.has(p.id)).sort((a, b) => wanted.get(a.id) - wanted.get(b.id)); };
+function folderNote(folder) {
+  const total = folderPosts(folder).length;
+  const section = state.sections.find((s) => s.id === folder.section)?.name;
+  return [t(total === 1 ? '{n} post' : '{n} posts', { n: total }), section].filter(Boolean).join(' · ');
+}
+function visibleFolders() {
+  const words = plain($('search').value).split(/\s+/).filter(Boolean);
+  const order = new Map(state.sections.map((s, i) => [s.id, i]));
+  return state.folders
+    .filter((f) => (ui.section === 'all' || f.section === ui.section) && folderPosts(f).length)
+    .filter((f) => { const text = plain(`${f.title} ${f.synopsis}`); return words.every((w) => text.includes(w)); })
+    .map((f, i) => [f, i]).sort(([a, i], [b, j]) => b.posts.length - a.posts.length || order.get(a.section) - order.get(b.section) || i - j).map(([f]) => f);
+}
+let shownFolders = '';
+const folderKey = () => JSON.stringify(visibleFolders());
+function renderFolders() {
+  const folders = visibleFolders();
+  shownFolders = folderKey();
+  columns = [];
+  $('grid').className = 'folders';
+  $('grid').replaceChildren(...folders.map((folder) => {
+    const sheets = folderPosts(folder).slice(0, 3).reverse().map((p) => el('div', { className: 'sheet' },
+      el('b', { textContent: p.author?.name ?? 'Post' }), el('span', { textContent: p.text.replace(/https?:\S+/g, '').trim() || p.summary })));
+    const node = el('button', { onclick: () => { ui.folder = folder; changed(); } },
+      el('div', { className: 'sheets' }, ...sheets),
+      el('div', { className: 'pocket' }, el('h3', { textContent: folder.title }), el('p', { textContent: folder.synopsis }), el('small', { textContent: folderNote(folder) })));
+    return el('article', { className: 'folder' }, node);
+  }));
+  $('empty').hidden = folders.length > 0;
+  $('empty').textContent = $('search').value.trim() ? t('Nenhuma pasta com essas palavras.')
+    : !state.hasGemini ? t('As pastas aparecem aqui depois que você colocar a chave do Gemini.')
+    : state.status.step !== 'idle' || !state.folders.length ? t('O Gemini está juntando seus salvos em pastas. Elas aparecem aqui sozinhas.')
+    : t('Esta seção ainda não tem posts parecidos o bastante para virar uma pasta.');
+}
+$('folder-back').onclick = () => { ui.folder = null; changed(); };
+$('another-rescue').onclick = async () => {
+  $('another-rescue').disabled = true;
+  $('another-rescue').classList.add('busy');
+  try { state.rescue = (await api('/api/rescue/refresh', {})).rescue; show(); } catch (err) { toast(err.message); }
+  setTimeout(() => { $('another-rescue').disabled = false; $('another-rescue').classList.remove('busy'); }, 500);
+};
+
+/** Os filtros mudaram: a lista atual some e a nova sobe. */
+function changed() {
+  document.body.classList.remove('menu-open');
+  renderSidebar();
+  renderHeader();
+  show();
+}
+function show() {
+  swap($('grid'), () => {
+    list = buildList();
+    scrollTo(0, 0);
+    renderGrid();
+  });
+}
+
+/** Os dados mudaram: mexe só no que mudou, sem recarregar os outros posts. */
+function refreshList() {
+  if (swap.running) return; // a lista nova já vai nascer com os dados atuais
+  if (ui.folder) ui.folder = state.folders.find((f) => f.id === ui.folder.id) ?? ui.folder;
+  if (inFolders()) { if (folderKey() !== shownFolders) { buildList(); renderFolders(); } return; }
+  const next = buildList();
+  const now = new Map(next.map((e) => [e.key, e]));
+  const kept = list.filter((e) => now.has(e.key));
+  if (kept.map((e) => e.key).join() !== next.map((e) => e.key).join()) {
+    list = next;
+    renderKeeping();
+    return;
+  }
+  const gone = list.filter((e, i) => i < placed && !now.has(e.key));
+  placed -= gone.length;
+  for (const e of gone) {
+    const { node } = cards.get(e.key);
+    cards.delete(e.key);
+    leave(node).then(fill);
+  }
+  list = next;
+  for (const e of list.slice(0, placed)) {
+    const card = cards.get(e.key);
+    if (card.signature === e.signature) card.update(e.posts);
+    else {
+      const fresh = createCard(e);
+      card.node.replaceWith(fresh.node);
+      fresh.start();
+    }
+  }
+  $('empty').hidden = list.length > 0;
+}
+
+// ---------- grade ----------
+const embeds = createEmbeds(() => requestAnimationFrame(fill));
+const gridWidth = () => $('grid').clientWidth;
+const gap = () => parseFloat(getComputedStyle($('grid')).columnGap) || 20;
+const fit = (width) => Math.max(1, Math.min(MAX_COLUMNS, Math.floor((gridWidth() + gap()) / (width + gap()))));
+const maxColumns = () => fit(MIN_COLUMN);
+const galleryColumns = () => Math.min(ui.columns ?? fit(GOOD_COLUMN), maxColumns());
+const columnCount = () => (ui.view === 'feed' ? 1 : galleryColumns());
+
+function renderGrid(keepUntil = 0) {
+  embeds.clear();
+  cards = new Map();
+  placed = 0;
+  columns = Array.from({ length: columnCount() }, () => el('div', { className: 'col' }));
+  if (inFolders()) return renderFolders();
+  $('grid').className = `${ui.view} ${ui.tab}`;
+  $('grid').replaceChildren(...columns);
+  $('empty').hidden = list.length > 0;
+  $('empty').textContent = !state.posts.length ? t('Seus salvos vão aparecer aqui depois que você conectar o X.')
+    : ui.tab === 'favorites' ? t('Nenhum favorito aqui ainda. Marque a estrela embaixo de um post.')
+    : ui.tab === 'refs' ? t('Nenhuma referência com esses filtros.')
+    : ui.status ? t('Nada marcado aqui ainda. Use o botão de status embaixo de um post.')
+    : t('Nenhum post encontrado com esses filtros.');
+  while (placed < Math.min(keepUntil, list.length)) place();
+  fill();
+}
+
+// Cada post vai para a coluna mais curta, como no Pinterest.
+const bottom = (col) => (col.lastElementChild ? col.lastElementChild.offsetTop + col.lastElementChild.offsetHeight : 0);
+function place() {
+  const column = columns.reduce((a, b) => (bottom(b) < bottom(a) ? b : a));
+  const card = createCard(list[placed++]);
+  column.append(card.node);
+  card.start();
+}
+function fill() {
+  if (!columns.length) return;
+  const limit = scrollY + innerHeight + 1400;
+  const top = $('grid').offsetTop;
+  let guard = BATCH * 5;
+  while (placed < list.length && guard-- && top + Math.min(...columns.map(bottom)) < limit) place();
+  if (placed >= list.length) renderStatus();
+}
+
+/** Altura provável do embed, para a grade não pular enquanto ele carrega. */
+function guessHeight(post, width) {
+  const perLine = Math.max(16, (width - 34) / 8.6);
+  const lines = Math.min(13, post.text.slice(0, 420).split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0));
+  return Math.round(205 + lines * 23 + (post.media ? (width - 34) * 0.62 + 12 : 0));
+}
+
+function createItem(post, many) {
+  const line = (width) => { const i = el('i'); i.style.width = width; return i; };
+  const skeleton = el('div', { className: 'skeleton' },
+    el('div', { className: 'who' }, el('i', { className: 'face' }), el('div', {}, line('62%'), line('40%'))),
+    line('94%'), line('86%'), line('58%'),
+    ...(post.media ? [el('i', { className: 'media' })] : []),
+    el('span', { className: 'spinner' }));
+  skeleton.setAttribute('aria-hidden', 'true');
+  const ghost = el('div', { className: 'ghost' },
+    el('b', { textContent: post.author?.name ?? t('Post do X') }),
+    el('small', { textContent: post.author ? `@${post.author.handle}` : '' }),
+    el('p', { textContent: post.text }));
+  const box = el('div', { className: 'embed' }, skeleton, ghost);
+  box.dataset.id = post.id;
+
+  const title = el('p');
+  const tags = el('div', { className: 'tags' });
+  const tool = (name, label, kind = 'button') => { const b = el(kind, { className: 'icon', title: label }, icon(name)); b.setAttribute('aria-label', label); return b; };
+  const star = tool('star', t('Favoritar'));
+  const status = tool('flask', '');
+  const reference = tool('image', '');
+  const move = tool('folder', t('Mudar seção'));
+  const open = tool('out', t('Abrir no X'), 'a');
+  Object.assign(open, { target: '_blank', rel: 'noopener noreferrer', href: `https://x.com/${post.author?.handle ?? 'i'}/status/${post.id}` });
+  const remove = tool('close', t('Tirar dos salvos'));
+  const grip = el('span', { className: 'grip', title: t('Segure e arraste até uma seção') }, icon('grip'));
+  const under = el('div', { className: 'under' }, title, el('div', { className: 'row' }, grip, tags, el('div', { className: 'tools' }, star, reference, status, move, open, remove)));
+
+  const node = el('div', { className: 'item' });
+  const bar = many && el('button', { className: 'bar' }, el('b', { textContent: post.author?.name ?? 'Post' }), el('span', { textContent: post.text.replace(/\s+/g, ' ').trim() || t('(sem texto)') }));
+  if (bar) { bar.dataset.id = post.id; node.append(bar); }
+  under.dataset.id = post.id;
+  node.append(el('div', { className: 'body' }, el('div', {}, box)));
+
+  const paint = (p) => {
+    title.textContent = p.summary;
+    title.title = p.summary;
+    const names = state.sections.filter((s) => p.sections.includes(s.id)).map((s) => s.name).join(', ') || (p.organized ? t('Sem seção') : t('Ainda não organizado'));
+    tags.textContent = names;
+    tags.title = names;
+    star.setAttribute('aria-pressed', Boolean(p.favorite));
+    star.onclick = () => act('/api/posts/favorite', { id: p.id, favorite: !p.favorite });
+    const inBoard = isReference(p);
+    reference.title = inBoard ? t('Tirar das Referências') : t('Colocar nas Referências');
+    reference.setAttribute('aria-label', reference.title);
+    reference.dataset.board = inBoard;
+    reference.onclick = () => act('/api/posts/reference', { id: p.id, reference: !inBoard });
+    const at = state.statuses.findIndex((s) => s.id === p.status);
+    status.title = at < 0 ? t('Marcar status') : state.statuses[at].name;
+    status.setAttribute('aria-label', status.title);
+    status.style.color = at < 0 ? '' : COLORS[at % COLORS.length];
+    status.onclick = () => openStatusMenu(status, p);
+    move.onclick = () => movePost(p);
+    remove.onclick = () => removePost(p);
+  };
+  paint(post);
+  return { node, box, bar, under, paint, start() { box.style.height = `${knownHeight(post.id, box.offsetWidth) ?? guessHeight(post, box.offsetWidth)}px`; } };
+}
+
+function createCard(entry) {
+  const many = entry.posts.length > 1;
+  const items = entry.posts.map((p) => createItem(p, many));
+  const node = el('article', { className: many ? 'thread' : '' }, ...items.map((i) => i.node), el('div', { className: 'unders' }, ...items.map((i) => i.under)));
+  openItem(items, items[0]);
+  if (many) openOnHover(node, items);
+  const card = {
+    node,
+    signature: entry.signature,
+    update: (posts) => posts.forEach((p, i) => items[i].paint(p)),
+    start() { items.forEach((i) => i.start()); embeds.watch(node, items.map((i) => i.box)); },
+  };
+  cards.set(entry.key, card);
+  return card;
+}
+
+/** Abre um tweet da conversa, fecha os outros e troca a descrição embaixo. */
+function openItem(items, open) {
+  for (const i of items) {
+    i.node.classList.toggle('open', i === open);
+    i.under.classList.toggle('shown', i === open);
+    i.under.inert = i !== open;
+  }
+}
+
+/** Conversa: passar o mouse em uma resposta abre ela e fecha a que estava aberta. */
+function openOnHover(node, items) {
+  let timer;
+  let wanted = null;
+  let locked = 0; // enquanto a animação corre, as barras passam embaixo do mouse sem abrir
+  const open = (item) => {
+    if (item.classList.contains('open')) return;
+    locked = performance.now() + 450;
+    openItem(items, items.find((i) => i.node === item));
+    setTimeout(fill, 420);
+  };
+  node.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
+    const item = e.target.closest('.item');
+    if (item === wanted) return;
+    clearTimeout(timer);
+    wanted = null;
+    if (!item || item.classList.contains('open') || performance.now() < locked) return;
+    wanted = item;
+    timer = setTimeout(() => { wanted = null; open(item); }, 110);
+  });
+  node.addEventListener('pointerleave', () => { clearTimeout(timer); wanted = null; });
+  for (const i of items) i.bar.onclick = () => { clearTimeout(timer); open(i.node); };
+}
+
+/** Refaz a grade sem perder o ponto em que a pessoa estava. */
+function renderKeeping() {
+  const first = [...cards].map(([key, c]) => [key, c.node.getBoundingClientRect()]).filter(([, r]) => r.bottom > 80).sort((a, b) => a[1].top - b[1].top)[0]?.[0];
+  const keep = scrollY > 100 && list.some((e) => e.key === first) ? placed : 0;
+  renderGrid(keep);
+  if (keep && cards.has(first)) scrollTo(0, cards.get(first).node.getBoundingClientRect().top + scrollY - 80);
+}
+function setView(change) {
+  Object.assign(ui, change);
+  remember();
+  renderHeader();
+  swap($('grid'), renderKeeping);
+}
+
+// ---------- status ----------
+function openStatusMenu(button, p) {
+  const menu = $('status-menu');
+  const option = (id, label, mark) => {
+    const node = el('button', { onclick: () => { menu.hidePopover(); act('/api/posts/status', { id: p.id, status: id }); } }, mark, el('span', { textContent: label }));
+    node.setAttribute('aria-pressed', (p.status ?? null) === id);
+    return node;
+  };
+  menu.replaceChildren(
+    ...state.statuses.map((s, i) => option(s.id, s.name, dot(i))),
+    ...(p.status ? [option(null, t('Tirar o status'), icon('close'))] : []),
+    el('button', { className: 'more', onclick: () => { menu.hidePopover(); openManage('statuses'); } }, icon('gear'), el('span', { textContent: t('Configurar status') })));
+  menu.showPopover();
+  const at = button.getBoundingClientRect();
+  const fits = at.bottom + 8 + menu.offsetHeight < innerHeight;
+  menu.style.left = `${Math.max(8, Math.min(at.left + at.width / 2 - menu.offsetWidth / 2, innerWidth - menu.offsetWidth - 16))}px`;
+  menu.style.top = `${fits ? at.bottom + 6 : at.top - menu.offsetHeight - 6}px`;
+}
+addEventListener('scroll', () => $('status-menu').matches(':popover-open') && $('status-menu').hidePopover(), { passive: true });
+
+// ---------- configurar seções e status ----------
+const MANAGE = {
+  sections: { title: 'Seções', help: 'Clique em um nome para mudar. O ícone de imagem diz se os posts da seção aparecem em Referências.', add: 'Nova seção', removed: 'Os posts continuam salvos no app.' },
+  statuses: { title: 'Status', help: 'Clique em um nome para mudar. São as etiquetas que você põe nos posts.', add: 'Novo status', removed: 'Os posts continuam salvos, só perdem a etiqueta.' },
+};
+let managing = 'sections';
+function openManage(kind) {
+  managing = kind;
+  $('manage-title').textContent = t(MANAGE[kind].title);
+  $('manage-help').textContent = t(MANAGE[kind].help);
+  $('manage-add').name.placeholder = t(MANAGE[kind].add);
+  $('manage-add').reset();
+  renderManage();
+  $('manage').showModal();
+}
+function renderManage() {
+  const kind = managing;
+  $('manage-list').replaceChildren(...state[kind].map((item, i) => {
+    const input = el('input', { value: item.name, maxLength: 40 });
+    input.setAttribute('aria-label', t('Nome de {name}', { name: item.name }));
+    input.onkeydown = (e) => { if (e.key === 'Enter') input.blur(); };
+    input.onchange = async () => {
+      if (!input.value.trim() || !await act(`/api/${kind}/rename`, { id: item.id, name: input.value })) input.value = item.name;
+      else item.name = input.value.trim();
+    };
+    const row = el('li', {}, ...(kind === 'statuses' ? [dot(i)] : []), input);
+    if (kind === 'sections') {
+      const board = el('button', { className: 'icon' }, icon('image'));
+      const paint = () => { board.setAttribute('aria-pressed', item.visual); board.title = item.visual ? t('Aparece em Referências') : t('Não aparece em Referências'); board.setAttribute('aria-label', board.title); };
+      board.onclick = async () => { if (await act('/api/sections/visual', { id: item.id, visual: !item.visual })) { item.visual = !item.visual; paint(); } };
+      paint();
+      row.append(board);
+    }
+    const remove = el('button', { className: 'icon', title: t('Apagar') }, icon('trash'));
+    remove.setAttribute('aria-label', t('Apagar {name}', { name: item.name }));
+    remove.onclick = () => {
+      const back = () => { row.classList.remove('sure'); question.remove(); };
+      const question = el('div', { className: 'question' },
+        el('span', { textContent: `${t('Apagar?')} ${t(MANAGE[kind].removed)}` }),
+        el('button', { className: 'danger', textContent: t('Apagar'), onclick: async () => {
+          if (!await act(`/api/${kind}/remove`, { id: item.id })) return back();
+          row.inert = true;
+          await leave(row);
+          changed();
+        } }),
+        el('button', { className: 'quiet', textContent: t('Não'), onclick: back }));
+      row.classList.add('sure');
+      row.append(question);
+      question.querySelector('button').focus();
+    };
+    row.append(remove);
+    return row;
+  }));
+}
+$('manage-add').onsubmit = async (e) => {
+  e.preventDefault();
+  const { name } = e.target;
+  if (!name.value.trim() || !await act(`/api/${managing}/add`, { name: name.value })) return;
+  e.target.reset();
+  renderManage();
+  const last = $('manage-list').lastElementChild;
+  last?.scrollIntoView({ block: 'nearest' });
+  if (last) rise([last]);
+};
+for (const b of document.querySelectorAll('[data-manage]')) b.onclick = () => openManage(b.dataset.manage);
+$('close-manage').onclick = () => $('manage').close();
+
+// ---------- remover ----------
+async function removePost(p) {
+  if (await act('/api/posts/remove', { id: p.id }))
+    toast(t('Tirado do app'), t('Desfazer'), () => act('/api/posts/undo-remove', { id: p.id }), 6500);
+}
+function toast(text, action, onAction, time = 5000) {
+  const node = el('div', { className: 'toast' }, el('span', { textContent: t(text) }));
+  const close = () => { node.classList.add('out'); setTimeout(() => node.remove(), 250); };
+  if (action) node.append(el('button', { textContent: action, onclick: () => { close(); onAction(); } }));
+  // Reabrir põe o aviso na frente de qualquer janela aberta.
+  if ($('toasts').matches(':popover-open')) $('toasts').hidePopover();
+  $('toasts').append(node);
+  $('toasts').showPopover();
+  setTimeout(close, time);
+}
+
+// ---------- janelas ----------
+function openDialog(dialog) {
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
+}
+async function movePost(p) {
+  $('move-options').replaceChildren(...state.sections.map((s) =>
+    el('label', { className: 'chip' }, el('span', { textContent: s.name }), el('input', { type: 'checkbox', value: s.id, checked: p.sections.includes(s.id) }))));
+  if (await openDialog($('move')) !== 'save') return;
+  await act('/api/posts/sections', { id: p.id, sections: [...$('move-options').querySelectorAll(':checked')].map((i) => i.value) });
+}
+async function ask(title, value) {
+  $('ask-title').textContent = title;
+  $('ask-input').hidden = value === null;
+  $('ask-input').value = value ?? '';
+  const ok = await openDialog($('ask')) === 'ok';
+  return ok ? (value === null ? true : $('ask-input').value.trim()) : null;
+}
+async function addSection() {
+  const name = await ask(t('Nome da nova seção'), '');
+  if (name) act('/api/sections/add', { name });
+}
+
+// ---------- eventos ----------
+let searchTimer;
+let similarTimer;
+$('search').oninput = () => {
+  clearTimeout(searchTimer);
+  clearTimeout(similarTimer);
+  searchTimer = setTimeout(changed, 200);
+  const text = $('search').value.trim();
+  $('search').parentElement.classList.toggle('busy', text.length >= 4);
+  if (text.length < 4) return;
+  similarTimer = setTimeout(async () => {
+    try {
+      const { ids } = await api('/api/search', { text });
+      if ($('search').value.trim() !== text) return;
+      Object.assign(similar, { text, ids });
+      refreshList();
+    } catch {} // sem a busca por assunto, fica só a busca por palavras
+    if ($('search').value.trim() === text) $('search').parentElement.classList.remove('busy');
+  }, 700);
+};
+for (const b of $('sort').children) {
+  b.onclick = () => {
+    ui.sort = b.dataset.sort;
+    remember();
+    flip($('sections'), renderSidebar);
+  };
+}
+for (const head of document.querySelectorAll('.head > [aria-expanded]')) {
+  head.onclick = () => {
+    const open = head.getAttribute('aria-expanded') !== 'true';
+    head.setAttribute('aria-expanded', open);
+    head.closest('.box').querySelector('.fold').inert = !open;
+  };
+}
+$('refresh').onclick = () => act('/api/sync', { force: true });
+$('view').onclick = () => setView({ view: ui.view === 'gallery' ? 'feed' : 'gallery' });
+$('fewer').onclick = () => setView({ columns: galleryColumns() - 1 });
+$('more-cols').onclick = () => setView({ columns: galleryColumns() + 1 });
+$('open-menu').onclick = () => document.body.classList.add('menu-open');
+$('scrim').onclick = () => document.body.classList.remove('menu-open');
+$('open-setup').onclick = () => { showPane('settings'); $('setup').showModal(); };
+$('language').append(...Object.entries(LANGS).map(([id, name]) => { const b = el('button', { type: 'button', textContent: name, lang: id, onclick: () => changeLanguage(id) }); b.dataset.lang = id; return b; }));
+/** Troca tudo na hora. O que a IA escreveu chega traduzido aos poucos. */
+async function changeLanguage(id) {
+  setLanguage(id);
+  if (!await act('/api/lang', { lang: id })) return;
+  showLanguage();
+  renderVersions();
+  renderHeader();
+  show();
+  clearTimeout(polling);
+  poll();
+}
+function showLanguage() {
+  for (const b of $('language').children) b.setAttribute('aria-pressed', b.dataset.lang === language());
+}
+$('credits').onclick = () => {
+  const open = $('credits').getAttribute('aria-expanded') !== 'true';
+  $('credits').setAttribute('aria-expanded', open);
+  $('credits-list').inert = !open;
+  if (open) setTimeout(() => $('credits-list').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 340);
+};
+/** Troca entre Configurações e Histórico de atualizações. */
+function showPane(name) {
+  for (const pane of ['settings', 'history']) {
+    $(`tab-${pane}`).setAttribute('aria-selected', pane === name);
+    $(`${pane}-pane`).hidden = pane !== name;
+  }
+  if (name === 'history') renderVersions();
+  $('setup').scrollTop = 0;
+}
+for (const pane of ['settings', 'history']) $(`tab-${pane}`).onclick = () => {
+  if (!$(`${pane}-pane`).hidden) return;
+  showPane(pane);
+  $(`${pane}-pane`).animate([{ opacity: 0, transform: `translateX(${pane === 'history' ? 14 : -14}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+};
+$('close-history').onclick = () => $('setup').close();
+function renderVersions() {
+  $('history-pane').firstElementChild.replaceChildren(...VERSIONS.map((v) => el('section', {},
+    el('h3', {}, t('Versão {n}', { n: v.version }), ...(v.version === state?.version ? [el('span', { textContent: t('a sua') })] : []),
+      el('time', { textContent: new Date(`${v.date}T12:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) })),
+    el('ul', {}, ...v[language()].map((text) => el('li', { textContent: text }))))));
+}
+$('close-setup').onclick = () => $('setup').close();
+$('config').onsubmit = async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  if (await act('/api/config', Object.fromEntries(new FormData(form)))) form.reset();
+};
+$('older').onclick = async () => {
+  if (await ask(t('Buscar até 400 salvos mais antigos? Custa até US$ 0,40 na API do X.'), null)) act('/api/import-older', {});
+};
+addEventListener('scroll', () => requestAnimationFrame(fill), { passive: true });
+let lastWidth = 0;
+let resizeTimer;
+new ResizeObserver(() => {
+  if (!state || gridWidth() === lastWidth) return;
+  lastWidth = gridWidth();
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { renderHeader(); if (columns.length && columnCount() !== columns.length) renderKeeping(); }, 150);
+}).observe($('grid'));
+document.fonts.ready.then(() => state && renderHeader()); // a largura das abas depende da fonte
+
+let polling;
+async function poll() {
+  try { update(await api(`/api/state?rev=${state?.rev ?? ''}`)); } catch { $('status').textContent = t('O app foi fechado. Abra de novo.'); }
+  polling = setTimeout(poll, state?.update?.status === 'downloading' ? 700 : state?.status.step === 'idle' ? 10_000 : 2_000);
+}
+
+// Primeira vez: começa na língua do computador.
+const start = await api('/api/state').catch(() => null);
+const system = navigator.language.slice(0, 2);
+setLanguage(start?.lang ?? (LANGS[system] ? system : 'en'));
+if (start && !start.lang) await api('/api/lang', { lang: language() }).catch(() => {});
+showLanguage();
+await act('/api/sync', {});
+if (state && (!state.connected || !state.hasGemini)) $('setup').showModal();
+poll();

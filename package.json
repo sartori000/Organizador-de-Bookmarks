@@ -1,0 +1,58 @@
+{
+  "name": "salvos",
+  "productName": "Salvos",
+  "version": "1.0.0",
+  "description": "Organiza os posts salvos do X em seções",
+  "author": "Pepino",
+  "private": true,
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "app": "electron .",
+    "build": "electron-builder --win nsis"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "build": {
+    "appId": "br.pepino.salvos",
+    "copyright": "Pepino",
+    "files": [
+      "main.js",
+      "server.js",
+      "lib/**",
+      "public/**"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "electronLanguages": [
+      "pt-BR",
+      "en-US",
+      "es",
+      "es-419"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Instalar-Salvos.${ext}",
+      "shortcutName": "Salvos",
+      "deleteAppDataOnUninstall": false
+    },
+    "compression": "maximum"
+  },
+  "devDependencies": {
+    "electron": "43.2.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

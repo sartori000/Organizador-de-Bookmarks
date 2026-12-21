@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.0.6',
+    date: '2026-12-21',
+    pt: ['Botão "Buscar atualizações" no histórico, e a busca automática agora acontece a cada 30 minutos.', 'Dentro de uma pasta dos Resumos, os posts seguem o Layout Setting, como nas outras abas.', 'Post-its com cores sólidas e sem sombra. Um clique troca a cor (amarelo, laranja, rosa e verde); dois cliques abrem para escrever.', 'Caixinha de post-its nova: um bloquinho grosso, de cor sólida.'],
+    en: ['"Check for updates" button in the history, and the automatic check now runs every 30 minutes.', 'Inside a Summaries folder, posts follow the Layout Setting like the other tabs.', 'Sticky notes in solid colors with no shadow. One click changes the color (yellow, orange, pink and green); double-click to write.', 'New sticky note pad: one thick, solid-colored block.'],
+    es: ['Botón "Buscar actualizaciones" en el historial, y la búsqueda automática ahora ocurre cada 30 minutos.', 'Dentro de una carpeta de Resúmenes, los posts siguen el Layout Setting como en las otras pestañas.', 'Notas con colores sólidos y sin sombra. Un clic cambia el color (amarillo, naranja, rosa y verde); doble clic para escribir.', 'Bloc de notas nuevo: un bloque grueso de color sólido.'],
+  },
+  {
     version: '1.0.5',
     date: '2026-12-21',
     pt: ['Post-its: arraste um da caixinha no canto e cole em cima de um tweet para anotar. Ele fica naquele tweet em qualquer aba.', 'Botão de post-it ao lado da busca: mostra só os posts com post-it.', 'Cada status pode ter a cor que você quiser.', 'As cores das pastas dos Resumos foram sorteadas de novo, agora entre as 20.', 'Nas configurações, um aviso para não ativar o faturamento do Gemini.'],

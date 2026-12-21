@@ -133,7 +133,7 @@
   <div id="toasts" role="status" popover="manual"></div>
   <div id="status-menu" popover></div>
   <div id="pad" role="button" tabindex="-1" aria-label="Arraste um post-it até um post" title="Arraste um post-it até um post" hidden>
-    <div class="block"><i></i><i></i><i></i><i></i><i></i><div class="top"></div></div>
+
   </div>
 
   <dialog id="manage">
@@ -154,7 +154,11 @@
     </div>
     <div id="history-pane" role="tabpanel" aria-labelledby="tab-history" hidden>
       <div class="versions"></div>
-      <div class="dialog-actions"><button type="button" class="quiet" id="close-history">Fechar</button></div>
+      <div class="dialog-actions">
+        <button type="button" class="quiet" id="close-history">Fechar</button>
+        <span id="check-result" aria-live="polite"></span>
+        <button type="button" class="pill" id="check-updates" hidden><svg><use href="#i-refresh"/></svg><span>Buscar atualizações</span></button>
+      </div>
     </div>
     <div id="settings-pane" role="tabpanel" aria-labelledby="tab-settings">
     <p>Cada pessoa usa as próprias chaves. Elas e os seus salvos ficam só neste computador.</p>

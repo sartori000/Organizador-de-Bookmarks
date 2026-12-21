@@ -63,6 +63,7 @@ function update(next) {
   if (!['all', 'none'].includes(ui.section) && !state.sections.some((s) => s.id === ui.section)) ui.section = 'all';
   if (ui.status && !state.statuses.some((s) => s.id === ui.status)) ui.status = null;
   renderStatus();
+  renderCheck();
   if (!fresh) return;
   renderSidebar();
   if (first) { renderHeader(); show(); } else refreshList();
@@ -368,7 +369,7 @@ function renderFolders() {
   const folders = visibleFolders();
   shownFolders = folderKey();
   columns = [];
-  $('grid').className = 'folders';
+  $('grid').className = 'folder-grid'; // não "folders": dentro de uma pasta a grade é a mesma das outras abas
   $('grid').replaceChildren(...folders.map((folder) => {
     const sheets = folderPosts(folder).slice(0, 3).reverse().map((p) => el('div', { className: 'sheet' },
       el('b', { textContent: p.author?.name ?? 'Post' }), el('span', { textContent: p.text.replace(/https?:\S+/g, '').trim() || p.summary })));
@@ -646,8 +647,44 @@ function setView(change) {
 // ---------- post-its ----------
 // Ficam colados em um post, na posição em que foram soltos (de 0 a 1 dentro do tweet), em qualquer aba.
 // Só flutuam enquanto são arrastados: soltos fora de um post, voltam para a caixinha.
-const noteSpot = (node, n) => { node.style.setProperty('--x', n.x); node.style.setProperty('--y', n.y); };
+const noteSpot = (node, n) => { node.style.setProperty('--x', n.x); node.style.setProperty('--y', n.y); node.dataset.color = n.color ?? 0; };
+const NOTE_COLORS = 4; // amarelo, laranja, rosa e verde, em style.css
 let carrying = null;
+/** Clicar sem arrastar troca a cor; dois cliques abrem para escrever. */
+function clickNote(node, id, area) {
+  if (performance.now() - (node.lastClick ?? 0) < 320) {
+    clearTimeout(node.clickTimer);
+    node.lastClick = 0;
+    area.focus();
+    area.setSelectionRange(area.value.length, area.value.length);
+    return;
+  }
+  node.lastClick = performance.now();
+  node.clickTimer = setTimeout(() => {
+    const found = findNote(id);
+    if (!found) return;
+    found.note.color = ((found.note.color ?? 0) + 1) % NOTE_COLORS;
+    node.dataset.color = found.note.color;
+    node.animate([{ transform: 'scale(.94)' }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    act('/api/notes/save', { post: found.post.id, note: found.note });
+  }, 240);
+}
+// A caixinha: um bloquinho grosso, de cor sólida, desenhado em perspectiva. A folha de cima levanta com o mouse.
+(() => {
+  const [face, light, dark, line] = ['#ffe45c', '#f2cc2c', '#d6ae14', '#00000014'];
+  const R = 38, H = 22, cx = 50, cy = 46;
+  const top = [0, 1, 2, 3].map((k) => { const a = ((22 + 90 * k) * Math.PI) / 180; return [cx + R * Math.cos(a), cy + R * Math.sin(a) * 0.52]; });
+  const pts = (points) => points.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
+  let art = '';
+  for (let k = 0; k < 4; k++) {
+    const [a, b] = [top[k], top[(k + 1) % 4]];
+    if ((a[1] + b[1]) / 2 <= cy) continue; // só os lados virados para quem olha
+    art += `<polygon points="${pts([a, b, [b[0], b[1] + H], [a[0], a[1] + H]])}" fill="${(a[0] + b[0]) / 2 < cx ? light : dark}"/>`;
+    for (const y of [5, 10, 15]) art += `<line x1="${a[0].toFixed(1)}" y1="${(a[1] + y).toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${(b[1] + y).toFixed(1)}" stroke="${line}" stroke-width="0.8"/>`; // as folhas
+  }
+  art += `<polygon points="${pts(top)}" fill="${face}"/><polygon class="sheet" points="${pts(top)}" fill="${face}"/>`;
+  $('pad').innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${art}</svg>`;
+})();
 function findNote(id) {
   for (const post of state.posts) { const note = post.notes?.find((n) => n.id === id); if (note) return { post, note }; }
   return null;
@@ -667,7 +704,7 @@ function paintNotes(box, p) {
   }
 }
 function makeNote(id) {
-  const area = el('textarea', { placeholder: t('Escreva aqui'), maxLength: 600, spellcheck: false });
+  const area = el('textarea', { placeholder: t('Dois cliques para escrever'), maxLength: 600, spellcheck: false });
   area.setAttribute('aria-label', t('Post-it'));
   const remove = el('button', { className: 'note-remove', title: t('Tirar o post-it') }, icon('close'));
   remove.setAttribute('aria-label', t('Tirar o post-it'));
@@ -719,6 +756,7 @@ function carry(e, { id, text, from, node, area, start }) {
   const lift = () => {
     carrying = { id };
     flying = el('div', { className: 'note flying' }, el('textarea', { value: text, tabIndex: -1, readOnly: true }));
+    flying.dataset.color = (from ? findNote(id)?.note.color : 0) ?? 0;
     flying.style.width = `${rect.width}px`;
     flying.style.height = `${rect.height}px`;
     document.body.append(flying);
@@ -747,10 +785,7 @@ function carry(e, { id, text, from, node, area, start }) {
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', up);
     removeEventListener('pointercancel', up);
-    if (!flying) { // só um clique: escreve
-      if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }
-      return;
-    }
+    if (!flying) { if (area) clickNote(node, id, area); return; } // só clicou
     if (ev.type === 'pointerup') follow(ev);
     const box = target;
     target?.classList.remove('note-target');
@@ -768,7 +803,7 @@ function carry(e, { id, text, from, node, area, start }) {
     const b = box.getBoundingClientRect();
     const r = flying.getBoundingClientRect();
     const spot = (v) => Math.min(1, Math.max(0, v));
-    const note = { id, text: findNote(id)?.note.text ?? text, x: spot((r.left - b.left) / b.width), y: spot((r.top - b.top) / b.height) };
+    const note = { id, text: findNote(id)?.note.text ?? text, color: findNote(id)?.note.color ?? 0, x: spot((r.left - b.left) / b.width), y: spot((r.top - b.top) / b.height) };
     const post = state.posts.find((p) => p.id === box.dataset.id);
     for (const p of state.posts) if (p.notes?.some((n) => n.id === id)) p.notes = p.notes.filter((n) => n.id !== id);
     (post.notes ??= []).push(note);
@@ -788,11 +823,9 @@ function carry(e, { id, text, from, node, area, start }) {
 $('pad').addEventListener('pointerdown', (e) => {
   if (e.button) return;
   e.preventDefault();
-  const top = $('pad').querySelector('.top').getBoundingClientRect();
   const size = { width: 116, height: 104 };
   const start = { left: e.clientX - size.width / 2, top: e.clientY - size.height / 2, ...size };
   carry(e, { id: crypto.randomUUID(), text: '', from: null, start });
-  void top;
 });
 
 // ---------- status ----------
@@ -1019,6 +1052,26 @@ for (const pane of ['settings', 'history']) $(`tab-${pane}`).onclick = () => {
   $(`${pane}-pane`).animate([{ opacity: 0, transform: `translateX(${pane === 'history' ? 14 : -14}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
 };
 $('close-history').onclick = () => $('setup').close();
+/** Procura no GitHub agora, sem esperar a busca automática. */
+function renderCheck() {
+  $('check-updates').hidden = !state.desktop;
+  const checking = state.check === 'checking';
+  $('check-updates').disabled = checking;
+  $('check-updates').classList.toggle('busy', checking);
+  $('check-result').textContent = {
+    checking: t('Procurando…'),
+    latest: t('Você já tem a versão mais nova.'),
+    found: t('Achei a versão {n}. O botão amarelo apareceu em cima.', { n: state.update?.version ?? '' }),
+    offline: t('Não deu para procurar agora. Confira a internet.'),
+  }[state.check] ?? '';
+}
+$('check-updates').onclick = async () => {
+  state.check = 'checking';
+  renderCheck();
+  try { await api('/api/update/check', {}); } catch (err) { toast(err.message); }
+  clearTimeout(polling);
+  poll();
+};
 function renderVersions() {
   $('history-pane').firstElementChild.replaceChildren(...VERSIONS.map((v) => el('section', {},
     el('h3', {}, t('Versão {n}', { n: v.version }), ...(v.version === state?.version ? [el('span', { textContent: t('a sua') })] : []),
@@ -1048,7 +1101,7 @@ document.fonts.ready.then(() => state && renderHeader()); // a largura das abas 
 let polling;
 async function poll() {
   try { update(await api(`/api/state?rev=${state?.rev ?? ''}`)); } catch { $('status').textContent = t('O app foi fechado. Abra de novo.'); }
-  polling = setTimeout(poll, ['downloading', 'installing'].includes(state?.update?.status) ? 700 : state?.status.step === 'idle' ? 10_000 : 2_000);
+  polling = setTimeout(poll, ['downloading', 'installing'].includes(state?.update?.status) || state?.check === 'checking' ? 700 : state?.status.step === 'idle' ? 10_000 : 2_000);
 }
 
 // Primeira vez: começa na língua do computador.

@@ -12,7 +12,7 @@ app.setPath('userData', path.join(process.env.DATA_DIR ?? path.join(os.homedir()
 
 if (!app.requestSingleInstanceLock()) app.quit(); // já está aberto: a outra janela vem para a frente
 else {
-  const { address, events, shutdown, text, update } = await import('./server.js');
+  const { address, check, events, shutdown, text, update } = await import('./server.js');
   const ready = new Promise((resolve, reject) => { events.once('ready', resolve); events.once('failed', reject); });
   ready.catch(() => {});
   let win;
@@ -84,10 +84,14 @@ else {
     const { autoUpdater } = updater;
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
-    autoUpdater.on('update-available', ({ version }) => { if (update.status !== 'downloading') Object.assign(update, { version, status: 'available' }); });
+    autoUpdater.on('update-available', ({ version }) => {
+      if (update.status !== 'downloading') Object.assign(update, { version, status: 'available' });
+      if (check.status === 'checking') check.status = 'found';
+    });
+    autoUpdater.on('update-not-available', () => { if (check.status === 'checking') check.status = 'latest'; });
     autoUpdater.on('download-progress', ({ percent }) => { update.percent = Math.round(percent); });
     autoUpdater.on('error', (err) => console.log('Atualização:', err.message));
-    const check = () => { if (!update.status) autoUpdater.checkForUpdates().catch(() => {}); }; // sem internet, tenta na próxima
+    const look = () => { if (!update.status) autoUpdater.checkForUpdates().catch(() => {}); }; // sem internet, tenta na próxima
     events.on('update', async () => {
       if (!['available', 'failed'].includes(update.status)) return;
       Object.assign(update, { status: 'downloading', percent: 0 });
@@ -98,7 +102,14 @@ else {
         app.quit(); // o instalador estava só esperando isto para trocar a pasta e abrir de novo
       } catch (err) { console.log('Atualização:', err.message); update.status = 'failed'; }
     });
-    check();
-    setInterval(check, 3 * 60 * 60_000);
+    // O botão "Buscar atualizações" do histórico.
+    events.on('check', async () => {
+      if (update.status) { check.status = 'found'; return; }
+      check.status = 'checking';
+      try { await autoUpdater.checkForUpdates(); } catch { check.status = 'offline'; }
+      if (check.status === 'checking') check.status = 'latest';
+    });
+    look();
+    setInterval(look, 30 * 60_000);
   }
 }

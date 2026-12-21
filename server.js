@@ -19,6 +19,7 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 const store = new Store(process.env.DATA_DIR ?? path.join(os.homedir(), '.salvos'));
 const DESKTOP = Boolean(process.env.SALVOS_DESKTOP); // rodando dentro da janela do aplicativo
 export const events = new EventEmitter();
+export const check = { status: null }; // o botão "Buscar atualizações": checking, latest, found ou offline
 export const update = { version: null, status: null, percent: 0, later: false }; // versão nova do app, preenchida pelo main.js
 export const address = ORIGIN;
 export const text = (pt, values) => translate(store.lang, pt, values);
@@ -53,6 +54,8 @@ const publicState = (knownRev) => ({
   lang: store.config.lang ?? null, // ainda não escolheu: a tela usa a língua do computador
   sections: store.db.sections.map((s) => ({ id: s.id, name: store.sectionName(s), visual: s.visual })),
   update: update.status && !update.later ? update : null,
+  desktop: DESKTOP,
+  check: check.status,
   statuses: store.db.statuses,
   folders: store.db.folders.map((f) => ({ ...f, title: store.tr(f.title, f.lang), synopsis: store.tr(f.synopsis, f.lang) })),
   posts: knownRev === store.rev ? undefined : store.posts().filter((p) => !p.removing).sort((a, b) => b.order - a.order)
@@ -84,6 +87,7 @@ const actions = {
   '/api/sections/remove': (b) => { store.removeSection(b.id); store.save(); },
   '/api/update/later': () => { update.later = true; return {}; }, // só volta a avisar quando o app abrir de novo
   '/api/update': () => { events.emit('update'); return { update }; },
+  '/api/update/check': () => { update.later = false; events.emit('check'); return {}; },
   '/api/rescue/refresh': () => ({ rescue: store.rescue(true) }),
   '/api/sections/visual': (b) => { store.setSectionVisual(b.id, b.visual); store.save(); },
   '/api/statuses/add': (b) => { store.addStatus(b.name); store.save(); },

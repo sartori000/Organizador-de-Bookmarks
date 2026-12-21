@@ -485,7 +485,9 @@ test('post-its: colar, mover de post, escrever e tirar', () => {
   store.db.posts.a = { id: 'a', text: '', links: [], sections: [] };
   store.db.posts.b = { id: 'b', text: '', links: [], sections: [] };
   store.saveNote('a', { id: 'n1', x: 0.8, y: 2, text: 'ideia' });
-  assert.deepEqual(store.db.posts.a.notes, [{ id: 'n1', x: 0.8, y: 1, text: 'ideia' }], 'a posição fica dentro do tweet');
+  assert.deepEqual(store.db.posts.a.notes, [{ id: 'n1', x: 0.8, y: 1, text: 'ideia', color: 0 }], 'a posição fica dentro do tweet');
+  store.saveNote('a', { id: 'n1', x: 0.8, y: 1, text: 'ideia', color: 2 });
+  assert.equal(store.db.posts.a.notes[0].color, 2, 'a cor que a pessoa escolheu');
   store.saveNote('b', { id: 'n1', x: 0.1, y: 0.2, text: 'ideia boa' });
   assert.equal(store.db.posts.a.notes, undefined, 'mudou de post');
   assert.equal(store.db.posts.b.notes[0].text, 'ideia boa');

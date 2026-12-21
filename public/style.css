@@ -132,37 +132,35 @@ header { position: sticky; top: 0; z-index: 2; display: grid; grid-template-colu
 
 /* Post-its */
 .notes { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.note { position: absolute; left: min(calc(var(--x) * 100%), calc(100% - 116px)); top: min(calc(var(--y) * 100%), calc(100% - 104px)); width: 116px; height: 104px; padding: 10px 10px 8px; border-radius: 3px; background: #ffe066; color: #2b2400; box-shadow: 0 1px 2px #0003, 0 10px 22px -8px #000c; pointer-events: auto; cursor: grab; touch-action: none; }
+.note { position: absolute; left: min(calc(var(--x) * 100%), calc(100% - 116px)); top: min(calc(var(--y) * 100%), calc(100% - 104px)); width: 116px; height: 104px; padding: 10px 10px 8px; border-radius: 3px; border-bottom: 5px solid var(--edge); background: var(--face); color: #2b2100; pointer-events: auto; cursor: grab; touch-action: none; }
 .note textarea { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; resize: none; outline: 0; color: inherit; font: 500 13px/1.35 Geist, system-ui, sans-serif; overflow: hidden; cursor: inherit; scrollbar-width: none; }
 .note textarea:focus { cursor: text; overflow-y: auto; }
-.note textarea::placeholder { color: #2b240073; }
-.note:focus-within { box-shadow: 0 0 0 2px #fff6, 0 10px 22px -8px #000c; }
-.note-remove { position: absolute; top: -9px; right: -9px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 50%; background: #1b1b1d; color: var(--text); box-shadow: 0 2px 6px #0008; opacity: 0; transition: opacity .15s; }
+.note textarea::placeholder { color: #2b210080; }
+.note:focus-within { outline: 2px solid #fff; outline-offset: 2px; }
+/* Cores sólidas, como bloquinho de verdade: a borda de baixo é a grossura da folha. */
+.note, .note[data-color="0"] { --face: #ffe45c; --edge: #d6ae14; }
+.note[data-color="1"] { --face: #ffa94d; --edge: #d97314; }
+.note[data-color="2"] { --face: #ff7eb6; --edge: #d43f82; }
+.note[data-color="3"] { --face: #8be07b; --edge: #4aa840; }
+.note-remove { position: absolute; top: -9px; right: -9px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 50%; background: #1b1b1d; color: var(--text); opacity: 0; transition: opacity .15s; }
 .note-remove svg { width: 13px; height: 13px; stroke-width: 2.2; }
 .note:hover .note-remove, .note:focus-within .note-remove { opacity: 1; }
-.note.flying { position: fixed; z-index: 30; pointer-events: none; transform: rotate(-3deg) scale(1.06); box-shadow: 0 2px 4px #0003, 0 24px 40px -12px #000e; }
+.note.flying { position: fixed; z-index: 30; pointer-events: none; transform: rotate(-3deg) scale(1.06); }
 .noting, .noting * { cursor: grabbing !important; }
 .noting iframe { pointer-events: none; }
 .embed.note-target { outline: 2px dashed #ffe066; outline-offset: 5px; border-radius: 12px; }
 
 /* A caixinha de post-its, no canto: a folha de cima levanta quando o mouse passa. */
-#pad { position: fixed; right: 40px; bottom: 34px; z-index: 6; width: 78px; height: 78px; perspective: 520px; cursor: grab; touch-action: none; }
+#pad { position: fixed; right: 30px; bottom: 26px; z-index: 6; width: 96px; height: 96px; cursor: grab; touch-action: none; }
 #pad[hidden] { display: none; }
-#pad::before { content: ''; position: absolute; inset: 30% -8% -22%; border-radius: 50%; background: radial-gradient(closest-side, #000c, #0000); filter: blur(4px); }
-#pad .block { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(56deg) rotateZ(-38deg); transition: transform .4s var(--ease); }
-#pad .block > i, #pad .top { position: absolute; inset: 0; border-radius: 3px; }
-#pad .block > i:nth-child(1) { transform: translateZ(0); background: #b8962a; }
-#pad .block > i:nth-child(2) { transform: translateZ(4px); background: #cfaa33; }
-#pad .block > i:nth-child(3) { transform: translateZ(8px); background: #e0bb3d; }
-#pad .block > i:nth-child(4) { transform: translateZ(12px); background: #ecc846; }
-#pad .block > i:nth-child(5) { transform: translateZ(16px); background: #f5d550; }
-#pad .top { transform-origin: 50% 0; transform: translateZ(20px); background: linear-gradient(160deg, #fff09a, #ffe066 60%); box-shadow: inset 0 0 0 1px #0000000d; transition: transform .45s var(--ease); }
-#pad:hover .block { transform: rotateX(50deg) rotateZ(-38deg) translateZ(4px); }
-#pad:hover .top { transform: translateZ(20px) rotateX(34deg); }
-#pad:active .top { transform: translateZ(20px) rotateX(48deg); }
+#pad svg { width: 100%; height: 100%; overflow: visible; stroke: none; transition: transform .35s var(--ease); }
+#pad .sheet { transform-box: fill-box; transform-origin: 50% 0; transition: transform .4s var(--ease); }
+#pad:hover svg { transform: translateY(-3px); }
+#pad:hover .sheet { transform: translate(2px, -9px) rotate(-7deg); }
+#pad:active .sheet { transform: translate(3px, -14px) rotate(-11deg); }
 
 /* Aba Resumos */
-#grid.folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 34px 24px; padding-top: 14px; }
+#grid.folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 34px 24px; padding-top: 14px; }
 /* Cada pasta tem uma cor só dela, sorteada em store.js, em três tons: todos claros, o da frente o mais claro, com texto escuro. */
 .folder { display: flex; --front: oklch(.9 .085 var(--hue)); --middle: oklch(.83 .11 var(--hue)); --back: oklch(.76 .12 var(--hue)); }
 .folder[data-color="0"] { --hue: 355; }
@@ -407,6 +405,9 @@ dialog input:not([type=checkbox]) { width: 100%; height: 40px; padding: 0 12px; 
 #move-options input { position: absolute; opacity: 0; pointer-events: none; }
 #move-options .chip:has(:focus-visible) { outline: 2px solid #1d9bf0; outline-offset: 2px; }
 .dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+#check-result { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; text-align: right; }
+#check-updates.busy svg { animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .solid { padding: 8px 18px; border-radius: 99px; background: var(--text); color: #000; font-weight: 500; font-size: 14px; }
 .quiet { padding: 8px 12px; color: var(--muted); font-size: 14px; }
 

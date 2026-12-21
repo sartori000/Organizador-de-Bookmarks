@@ -27,5 +27,18 @@ jobs:
           node-version: 24
       - if: steps.versao.outputs.nova
         run: npm ci
-      - if: steps.versao.outputs.nova
-        run: npx electron-builder --win nsis --publish always -c.publish.provider=github -c.publish.owner="$GITHUB_REPOSITORY_OWNER" -c.publish.repo="${GITHUB_REPOSITORY#*/}" -c.publish.releaseType=release
+      - name: Montar o instalador
+        if: steps.versao.outputs.nova
+        run: |
+          set -o pipefail
+          npx electron-builder --win nsis --publish never -c.publish.provider=github -c.publish.owner="$GITHUB_REPOSITORY_OWNER" -c.publish.repo="${GITHUB_REPOSITORY#*/}" 2>&1 | tee erro.log
+      - name: Publicar com o que mudou
+        if: steps.versao.outputs.nova
+        run: |
+          set -o pipefail
+          v="v$(node -p "require('./package.json').version")"
+          node -e "import('./public/versions.js').then(({ VERSIONS }) => console.log(VERSIONS[0].pt.map((x) => '- ' + x).join('\n')))" > notas.md
+          gh release create "$v" dist/Instalar-Salvos.exe dist/Instalar-Salvos.exe.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Salvos ${v#v}" --notes-file notas.md --latest 2>&1 | tee erro.log
+      - name: Mostrar o motivo do erro
+        if: failure() && steps.versao.outputs.nova
+        run: echo "::error::$(tail -c 1500 erro.log | tr '\r\n' '  ')"

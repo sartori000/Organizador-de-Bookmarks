@@ -2,11 +2,18 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.0.5',
+    date: '2026-12-21',
+    pt: ['Post-its: arraste um da caixinha no canto e cole em cima de um tweet para anotar. Ele fica naquele tweet em qualquer aba.', 'Botão de post-it ao lado da busca: mostra só os posts com post-it.', 'Cada status pode ter a cor que você quiser.', 'As cores das pastas dos Resumos foram sorteadas de novo, agora entre as 20.', 'Nas configurações, um aviso para não ativar o faturamento do Gemini.'],
+    en: ['Sticky notes: drag one from the pad in the corner and stick it on a tweet. It stays on that tweet in every tab.', 'Sticky note button next to search: shows only posts with notes.', 'Each status can have the color you want.', 'Summaries folder colors were drawn again, now from all 20.', 'In settings, a reminder not to turn on Gemini billing.'],
+    es: ['Notas: arrastra una del bloc de la esquina y pégala sobre un tweet. Se queda en ese tweet en cualquier pestaña.', 'Botón de notas junto a la búsqueda: muestra solo los posts con nota.', 'Cada estado puede tener el color que quieras.', 'Los colores de las carpetas de Resúmenes se sortearon de nuevo, ahora entre los 20.', 'En la configuración, un aviso para no activar la facturación de Gemini.'],
+  },
+  {
     version: '1.0.4',
     date: '2026-12-21',
-    pt: ['Post-its: arraste um da caixinha no canto e cole em cima de um tweet para anotar. Ele fica naquele tweet em qualquer aba.', 'Botão de post-it ao lado da busca: mostra só os posts com post-it.', 'Cada status pode ter a cor que você quiser.', 'Nas configurações, um aviso para não ativar o faturamento do Gemini.', 'A aba Resgate agora se chama Revisitar.', 'Pastas dos Resumos com 20 cores, vermelho incluído, sorteadas de novo.', 'Barra da esquerda sem a barrinha de rolagem: um degradê mostra quando tem mais coisa para ver.'],
-    en: ['Sticky notes: drag one from the pad in the corner and stick it on a tweet. It stays on that tweet in every tab.', 'Sticky note button next to search: shows only posts with notes.', 'Each status can have the color you want.', 'In settings, a reminder not to turn on Gemini billing.', 'The Rediscover tab is now called Revisit.', 'Summaries folders in 20 colors, red included, drawn again.', 'Left sidebar without the scrollbar: a fade shows when there is more to see.'],
-    es: ['Notas: arrastra una del bloc de la esquina y pégala sobre un tweet. Se queda en ese tweet en cualquier pestaña.', 'Botón de notas junto a la búsqueda: muestra solo los posts con nota.', 'Cada estado puede tener el color que quieras.', 'En la configuración, un aviso para no activar la facturación de Gemini.', 'La pestaña Rescate ahora se llama Revisitar.', 'Carpetas de Resúmenes con 20 colores, rojo incluido, sorteados de nuevo.', 'Barra de la izquierda sin la barra de desplazamiento: un degradado muestra cuando hay más para ver.'],
+    pt: ['A aba Resgate agora se chama Revisitar.', 'Pastas dos Resumos com 20 cores, vermelho incluído.', 'Barra da esquerda sem a barrinha de rolagem: um degradê mostra quando tem mais coisa para ver.'],
+    en: ['The Rediscover tab is now called Revisit.', 'Summaries folders in 20 colors, red included.', 'Left sidebar without the scrollbar: a fade shows when there is more to see.'],
+    es: ['La pestaña Rescate ahora se llama Revisitar.', 'Carpetas de Resúmenes con 20 colores, rojo incluido.', 'Barra de la izquierda sin la barra de desplazamiento: un degradado muestra cuando hay más para ver.'],
   },
   {
     version: '1.0.3',

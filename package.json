@@ -1,7 +1,7 @@
 {
   "name": "salvos",
   "productName": "Bookmarks",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Organiza os posts salvos do X em seções",
   "author": "Pepino",
   "private": true,

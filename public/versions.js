@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.0.9',
+    date: '2026-12-21',
+    pt: ['No histórico de atualizações, quando acha uma versão nova, o botão vira "Atualizar para a versão…" e já atualiza dali.'],
+    en: ['In the update history, when a new version is found, the button turns into "Update to version…" and updates right there.'],
+    es: ['En el historial de actualizaciones, cuando encuentra una versión nueva, el botón se vuelve "Actualizar a la versión…" y actualiza desde ahí.'],
+  },
+  {
     version: '1.0.8',
     date: '2026-12-21',
     pt: ['A barra da esquerda voltou a rolar suave, e continua sem empurrar o feed quando chega no fim.'],

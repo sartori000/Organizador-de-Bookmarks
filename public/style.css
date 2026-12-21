@@ -407,6 +407,13 @@ dialog input:not([type=checkbox]) { width: 100%; height: 40px; padding: 0 12px; 
 .dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
 #check-result { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; text-align: right; }
 #check-updates.busy svg { animation: spin .9s linear infinite; }
+/* Achou versão nova: o botão vira o amarelo de atualizar, com a barrinha de progresso por dentro. */
+#check-updates.go { position: relative; overflow: hidden; border-color: transparent; background: #ffd21f; color: #1a1500; }
+#check-updates.go:hover:not(:disabled) { background: #ffdd55; }
+#check-updates.go:disabled { opacity: 1; background: #b8961a; }
+#check-updates.go::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--done, 0%); background: #ffd21f; transition: width .5s linear; }
+#check-updates.go > * { position: relative; }
+#check-updates.go svg { stroke-width: 2; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .solid { padding: 8px 18px; border-radius: 99px; background: var(--text); color: #000; font-weight: 500; font-size: 14px; }
 .quiet { padding: 8px 12px; color: var(--muted); font-size: 14px; }

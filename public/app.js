@@ -190,9 +190,10 @@ function renderUpdate() {
 $('update-later').onclick = async () => {
   try { await api('/api/update/later', {}); state.update = null; await $('update').animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 200, easing: 'ease-in' }).finished; renderUpdate(); } catch (err) { toast(err.message); }
 };
-$('update-now').onclick = async () => {
-  try { state.update = (await api('/api/update', {})).update; renderUpdate(); clearTimeout(polling); poll(); } catch (err) { toast(err.message); }
-};
+async function updateNow() {
+  try { state.update = (await api('/api/update', {})).update; renderUpdate(); renderCheck(); clearTimeout(polling); poll(); } catch (err) { toast(err.message); }
+}
+$('update-now').onclick = updateNow;
 function renderStatus() {
   renderUpdate();
   const { status } = state;
@@ -1086,20 +1087,32 @@ for (const pane of ['settings', 'history']) $(`tab-${pane}`).onclick = () => {
   $(`${pane}-pane`).animate([{ opacity: 0, transform: `translateX(${pane === 'history' ? 14 : -14}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
 };
 $('close-history').onclick = () => $('setup').close();
-/** Procura no GitHub agora, sem esperar a busca automática. */
+/** Procura no GitHub agora. Achou uma versão nova: o mesmo botão vira "Atualizar para a versão…", ali mesmo. */
 function renderCheck() {
-  $('check-updates').hidden = !state.desktop;
-  const checking = state.check === 'checking';
-  $('check-updates').disabled = checking;
-  $('check-updates').classList.toggle('busy', checking);
-  $('check-result').textContent = {
+  const button = $('check-updates');
+  const { update } = state;
+  const checking = !update && state.check === 'checking';
+  const busy = ['downloading', 'installing'].includes(update?.status);
+  button.hidden = !state.desktop;
+  button.disabled = checking || busy;
+  button.classList.toggle('busy', checking);
+  button.classList.toggle('go', Boolean(update));
+  button.querySelector('use').setAttribute('href', update ? '#i-down' : '#i-refresh');
+  button.querySelector('span').textContent = !update ? t('Buscar atualizações') : {
+    available: t('Atualizar para a versão {n}', { n: update.version }),
+    downloading: t('Baixando… {n}%', { n: update.percent }),
+    installing: t('Instalando, já volto…'),
+    failed: t('Não deu certo. Tentar de novo'),
+  }[update.status];
+  button.style.setProperty('--done', `${update?.status === 'installing' ? 100 : update?.status === 'downloading' ? update.percent : 0}%`);
+  $('check-result').textContent = update ? '' : {
     checking: t('Procurando…'),
     latest: t('Você já tem a versão mais nova.'),
-    found: t('Achei a versão {n}. O botão amarelo apareceu em cima.', { n: state.update?.version ?? '' }),
     offline: t('Não deu para procurar agora. Confira a internet.'),
   }[state.check] ?? '';
 }
 $('check-updates').onclick = async () => {
+  if (state.update) return updateNow();
   state.check = 'checking';
   renderCheck();
   try { await api('/api/update/check', {}); } catch (err) { toast(err.message); }

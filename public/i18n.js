@@ -16,7 +16,7 @@ export const TEXTS = [
   ['Buscar atualizações', 'Check for updates', 'Buscar actualizaciones'],
   ['Procurando…', 'Checking…', 'Buscando…'],
   ['Você já tem a versão mais nova.', 'You already have the latest version.', 'Ya tienes la versión más nueva.'],
-  ['Achei a versão {n}. O botão amarelo apareceu em cima.', 'Found version {n}. The yellow button is at the top.', 'Encontré la versión {n}. El botón amarillo apareció arriba.'],
+  ['Atualizar para a versão {n}', 'Update to version {n}', 'Actualizar a la versión {n}'],
   ['Não deu para procurar agora. Confira a internet.', 'Could not check right now. Check your internet.', 'No se pudo buscar ahora. Revisa internet.'],
   ['Post-it', 'Sticky note', 'Nota'],
   ['Tirar o post-it', 'Remove sticky note', 'Quitar la nota'],

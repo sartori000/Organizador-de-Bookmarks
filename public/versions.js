@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.0.7',
+    date: '2026-12-21',
+    pt: ['A roda do mouse rola só onde ele está: a barra da esquerda não empurra mais o feed, e o contrário também.', 'Caixinha de post-its: um clique troca a cor, segurar ou arrastar pega um post-it daquela cor.', 'Um clique no post-it colado abre para escrever.', 'A página não rola mais sozinha depois de soltar um post-it.', 'A folha de cima da caixinha levanta do topo.'],
+    en: ['The mouse wheel only scrolls what is under it: the left bar no longer pushes the feed, and the other way around.', 'Sticky note pad: one click changes the color, hold or drag to take a note of that color.', 'One click on a stuck note opens it for writing.', 'The page no longer keeps scrolling by itself after dropping a note.', 'The top sheet of the pad lifts from the top.'],
+    es: ['La rueda del ratón solo desplaza lo que está debajo: la barra izquierda ya no empuja el feed, y al revés tampoco.', 'Bloc de notas: un clic cambia el color, mantener o arrastrar toma una nota de ese color.', 'Un clic en la nota pegada la abre para escribir.', 'La página ya no sigue desplazándose sola después de soltar una nota.', 'La hoja de arriba del bloc se levanta desde arriba.'],
+  },
+  {
     version: '1.0.6',
     date: '2026-12-21',
     pt: ['Botão "Buscar atualizações" no histórico, e a busca automática agora acontece a cada 30 minutos.', 'Dentro de uma pasta dos Resumos, os posts seguem o Layout Setting, como nas outras abas.', 'Post-its com cores sólidas e sem sombra. Um clique troca a cor (amarelo, laranja, rosa e verde); dois cliques abrem para escrever.', 'Caixinha de post-its nova: um bloquinho grosso, de cor sólida.'],

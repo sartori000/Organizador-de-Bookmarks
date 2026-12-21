@@ -644,47 +644,55 @@ function setView(change) {
   swap($('grid'), renderKeeping);
 }
 
+// ---------- rolagem ----------
+// A roda do mouse rola só o que está embaixo dele: a barra da esquerda não passa a rolagem para o feed quando chega no fim,
+// e o feed não continua rolando quando o mouse vai para a barra (e o contrário).
+const PANELS = '.side-scroll, .versions, #manage-list';
+addEventListener('wheel', (e) => {
+  if (e.ctrlKey || e.defaultPrevented) return;
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  if (under?.closest('textarea:focus, iframe')) return;
+  const panel = under?.closest(PANELS);
+  const latched = e.target instanceof Element ? e.target.closest(PANELS) : null;
+  if (!panel && !latched) return; // no feed: a rolagem normal
+  const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? innerHeight : 1);
+  e.preventDefault();
+  if (panel) panel.scrollBy({ top: dy, behavior: Math.abs(dy) >= 50 ? 'smooth' : 'instant' });
+  else if (!document.querySelector('dialog[open]')) scrollBy({ top: dy, behavior: Math.abs(dy) >= 50 ? 'smooth' : 'instant' });
+}, { passive: false, capture: true });
+
 // ---------- post-its ----------
 // Ficam colados em um post, na posição em que foram soltos (de 0 a 1 dentro do tweet), em qualquer aba.
 // Só flutuam enquanto são arrastados: soltos fora de um post, voltam para a caixinha.
 const noteSpot = (node, n) => { node.style.setProperty('--x', n.x); node.style.setProperty('--y', n.y); node.dataset.color = n.color ?? 0; };
 const NOTE_COLORS = 4; // amarelo, laranja, rosa e verde, em style.css
 let carrying = null;
-/** Clicar sem arrastar troca a cor; dois cliques abrem para escrever. */
-function clickNote(node, id, area) {
-  if (performance.now() - (node.lastClick ?? 0) < 320) {
-    clearTimeout(node.clickTimer);
-    node.lastClick = 0;
-    area.focus();
-    area.setSelectionRange(area.value.length, area.value.length);
-    return;
-  }
-  node.lastClick = performance.now();
-  node.clickTimer = setTimeout(() => {
-    const found = findNote(id);
-    if (!found) return;
-    found.note.color = ((found.note.color ?? 0) + 1) % NOTE_COLORS;
-    node.dataset.color = found.note.color;
-    node.animate([{ transform: 'scale(.94)' }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2, .8, .2, 1)' });
-    act('/api/notes/save', { post: found.post.id, note: found.note });
-  }, 240);
-}
 // A caixinha: um bloquinho grosso, de cor sólida, desenhado em perspectiva. A folha de cima levanta com o mouse.
-(() => {
-  const [face, light, dark, line] = ['#ffe45c', '#f2cc2c', '#d6ae14', '#00000014'];
-  const R = 38, H = 22, cx = 50, cy = 46;
-  const top = [0, 1, 2, 3].map((k) => { const a = ((22 + 90 * k) * Math.PI) / 180; return [cx + R * Math.cos(a), cy + R * Math.sin(a) * 0.52]; });
+// Um clique troca a cor do bloquinho; segurar (ou arrastar) pega um post-it daquela cor.
+const PAD = [['#ffe45c', '#f2cc2c', '#d6ae14'], ['#ffa94d', '#f58b26', '#d97314'], ['#ff7eb6', '#f2589c', '#d43f82'], ['#8be07b', '#62c457', '#4aa840']]; // as mesmas de style.css
+let padColor = Math.min(NOTE_COLORS - 1, Math.max(0, Number(localStorage.getItem('padColor')) || 0));
+function renderPad() {
+  const [face, light, dark] = PAD[padColor];
+  const R = 38, H = 22, cx = 50, cy = 50;
+  const ring = (y) => [0, 1, 2, 3].map((k) => { const a = ((22 + 90 * k) * Math.PI) / 180; return [cx + R * Math.cos(a), y + R * Math.sin(a) * 0.52]; });
   const pts = (points) => points.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
-  let art = '';
-  for (let k = 0; k < 4; k++) {
-    const [a, b] = [top[k], top[(k + 1) % 4]];
-    if ((a[1] + b[1]) / 2 <= cy) continue; // só os lados virados para quem olha
-    art += `<polygon points="${pts([a, b, [b[0], b[1] + H], [a[0], a[1] + H]])}" fill="${(a[0] + b[0]) / 2 < cx ? light : dark}"/>`;
-    for (const y of [5, 10, 15]) art += `<line x1="${a[0].toFixed(1)}" y1="${(a[1] + y).toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${(b[1] + y).toFixed(1)}" stroke="${line}" stroke-width="0.8"/>`; // as folhas
-  }
-  art += `<polygon points="${pts(top)}" fill="${face}"/><polygon class="sheet" points="${pts(top)}" fill="${face}"/>`;
-  $('pad').innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${art}</svg>`;
-})();
+  const block = (y, h, lines) => {
+    const top = ring(y);
+    let art = '';
+    for (let k = 0; k < 4; k++) {
+      const [p, q] = [top[k], top[(k + 1) % 4]];
+      if ((p[1] + q[1]) / 2 <= y) continue; // só os lados virados para quem olha
+      art += `<polygon points="${pts([p, q, [q[0], q[1] + h], [p[0], p[1] + h]])}" fill="${(p[0] + q[0]) / 2 < cx ? light : dark}"/>`;
+      for (const d of lines) art += `<line x1="${p[0].toFixed(1)}" y1="${(p[1] + d).toFixed(1)}" x2="${q[0].toFixed(1)}" y2="${(q[1] + d).toFixed(1)}" stroke="#00000016" stroke-width="0.8"/>`; // as folhas
+    }
+    return { art: art + `<polygon points="${pts(top)}" fill="${face}"/>`, top };
+  };
+  const base = block(cy, H, [5, 10, 15]);
+  const sheet = block(cy, 2.2, []); // a folha de cima, fininha, em cima do bloco
+  const hinge = sheet.top.reduce((m, p) => (p[0] < m[0] ? p : m)); // o canto de trás, à esquerda: a folha levanta a partir dele
+  $('pad').innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${base.art}<g class="sheet" style="transform-origin: ${hinge[0].toFixed(1)}px ${hinge[1].toFixed(1)}px">${sheet.art}</g></svg>`;
+}
+renderPad();
 function findNote(id) {
   for (const post of state.posts) { const note = post.notes?.find((n) => n.id === id); if (note) return { post, note }; }
   return null;
@@ -704,7 +712,7 @@ function paintNotes(box, p) {
   }
 }
 function makeNote(id) {
-  const area = el('textarea', { placeholder: t('Dois cliques para escrever'), maxLength: 600, spellcheck: false });
+  const area = el('textarea', { placeholder: t('Escreva aqui'), maxLength: 600, spellcheck: false });
   area.setAttribute('aria-label', t('Post-it'));
   const remove = el('button', { className: 'note-remove', title: t('Tirar o post-it') }, icon('close'));
   remove.setAttribute('aria-label', t('Tirar o post-it'));
@@ -746,17 +754,20 @@ const boxAt = (x, y) => {
   return box && !box.closest('.thread .item:not(.open)') ? box : null;
 };
 /** Segura um post-it (novo, saindo da caixinha, ou um que já estava colado) até soltar. */
-function carry(e, { id, text, from, node, area, start }) {
+function carry(e, { id, text, from, node, area, start, color = 0, onClick }) {
   const rect = start ?? node.getBoundingClientRect();
   const grab = { x: e.clientX - rect.left, y: e.clientY - rect.top };
   const begin = { x: e.clientX, y: e.clientY };
   let flying = null;
   let target = null;
   let last = e;
+  let ended = false;
+  let armed = false; // só rola sozinho depois que o post-it sai da borda onde começou (a caixinha fica na borda de baixo)
   const lift = () => {
+    if (flying || ended) return;
     carrying = { id };
     flying = el('div', { className: 'note flying' }, el('textarea', { value: text, tabIndex: -1, readOnly: true }));
-    flying.dataset.color = (from ? findNote(id)?.note.color : 0) ?? 0;
+    flying.dataset.color = (from ? findNote(id)?.note.color : color) ?? 0;
     flying.style.width = `${rect.width}px`;
     flying.style.height = `${rect.height}px`;
     document.body.append(flying);
@@ -771,22 +782,41 @@ function carry(e, { id, text, from, node, area, start }) {
     if (next !== target) { target?.classList.remove('note-target'); next?.classList.add('note-target'); target = next; }
   };
   const edges = () => { // perto da borda da janela, a página rola para levar o post-it até lá
-    if (!flying) return;
+    if (!flying || ended) return;
     const y = last.clientY, edge = 80;
     const speed = y < edge ? y - edge : y > innerHeight - edge ? y - (innerHeight - edge) : 0;
-    if (speed) { scrollBy(0, speed * 0.3); follow(last); }
+    if (!speed) armed = true;
+    else if (armed) { scrollBy(0, speed * 0.3); follow(last); }
     requestAnimationFrame(edges);
   };
   const move = (ev) => {
-    if (!flying) { if (!start && Math.hypot(ev.clientX - begin.x, ev.clientY - begin.y) < 4) return; lift(); edges(); }
+    last = ev;
+    if (!flying) { if (Math.hypot(ev.clientX - begin.x, ev.clientY - begin.y) < 4) return; lift(); edges(); }
     follow(ev);
   };
+  // Segurar parado também pega o post-it.
+  const hold = setTimeout(() => { if (!flying && !ended && !area) { lift(); follow(last); edges(); } }, 260);
   const up = async (ev) => {
+    ended = true;
+    clearTimeout(hold);
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', up);
     removeEventListener('pointercancel', up);
-    if (!flying) { if (area) clickNote(node, id, area); return; } // só clicou
-    if (ev.type === 'pointerup') follow(ev);
+    removeEventListener('blur', up);
+    if (!flying) { // só clicou
+      if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }
+      onClick?.();
+      return;
+    }
+    if (ev.type !== 'pointerup') { // a janela perdeu o mouse no meio: tudo volta como estava
+      target?.classList.remove('note-target');
+      document.body.classList.remove('noting');
+      flying.remove();
+      carrying = null;
+      if (node) node.style.visibility = '';
+      return;
+    }
+    follow(ev);
     const box = target;
     target?.classList.remove('note-target');
     document.body.classList.remove('noting');
@@ -803,7 +833,7 @@ function carry(e, { id, text, from, node, area, start }) {
     const b = box.getBoundingClientRect();
     const r = flying.getBoundingClientRect();
     const spot = (v) => Math.min(1, Math.max(0, v));
-    const note = { id, text: findNote(id)?.note.text ?? text, color: findNote(id)?.note.color ?? 0, x: spot((r.left - b.left) / b.width), y: spot((r.top - b.top) / b.height) };
+    const note = { id, text: findNote(id)?.note.text ?? text, color: findNote(id)?.note.color ?? color, x: spot((r.left - b.left) / b.width), y: spot((r.top - b.top) / b.height) };
     const post = state.posts.find((p) => p.id === box.dataset.id);
     for (const p of state.posts) if (p.notes?.some((n) => n.id === id)) p.notes = p.notes.filter((n) => n.id !== id);
     (post.notes ??= []).push(note);
@@ -818,14 +848,19 @@ function carry(e, { id, text, from, node, area, start }) {
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
   addEventListener('pointercancel', up);
-  if (start) { lift(); follow(e); edges(); }
+  addEventListener('blur', up);
 }
 $('pad').addEventListener('pointerdown', (e) => {
   if (e.button) return;
   e.preventDefault();
   const size = { width: 116, height: 104 };
   const start = { left: e.clientX - size.width / 2, top: e.clientY - size.height / 2, ...size };
-  carry(e, { id: crypto.randomUUID(), text: '', from: null, start });
+  carry(e, { id: crypto.randomUUID(), text: '', from: null, start, color: padColor, onClick: () => {
+    padColor = (padColor + 1) % NOTE_COLORS;
+    localStorage.setItem('padColor', padColor);
+    renderPad();
+    $('pad').querySelector('svg').animate([{ transform: 'translateY(-3px) scale(.92)' }, { transform: 'translateY(-3px)' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  } });
 });
 
 // ---------- status ----------

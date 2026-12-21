@@ -89,6 +89,9 @@ const actions = {
   '/api/statuses/add': (b) => { store.addStatus(b.name); store.save(); },
   '/api/statuses/rename': (b) => { store.renameStatus(b.id, b.name); store.save(); },
   '/api/statuses/remove': (b) => { store.removeStatus(b.id); store.save(); },
+  '/api/statuses/color': (b) => { store.setStatusColor(b.id, b.color); store.save(); },
+  '/api/notes/save': (b) => { store.saveNote(b.post, b.note); store.save(); },
+  '/api/notes/remove': (b) => { store.removeNote(b.id); store.save(); },
   '/api/posts/favorite': (b) => { store.setFavorite(b.id, b.favorite); store.save(); },
   '/api/posts/sections': (b) => { store.setPostSections(b.id, b.sections); store.save(); },
 };

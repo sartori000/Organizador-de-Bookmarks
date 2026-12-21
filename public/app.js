@@ -10,13 +10,15 @@ const GOOD_COLUMN = 320; // largura confortável, usada enquanto a pessoa não e
 const MAX_COLUMNS = 6;
 const TABS = [['recent', 'Recentes'], ['oldest', 'Antigos'], ['discover', 'Descobrir'], ['folders', 'Resumos'], ['rescue', 'Revisitar'], ['refs', 'Referências'], ['favorites', 'Favoritos']];
 const COLORS = ['#ffd166', '#5fd38d', '#6cb9ff', '#ff8fa3', '#c6a0ff', '#ffb27a']; // um por status, na ordem da lista
+const PALETTE = ['#ffd166', '#ffb27a', '#ff6b6b', '#ff8fa3', '#f78fe0', '#c6a0ff', '#6cb9ff', '#4dd4c6', '#5fd38d', '#b8e05a', '#9aa5b1']; // cores que a pessoa pode escolher
+const statusColor = (s, i) => s.color ?? COLORS[i % COLORS.length];
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('visual')) ?? {}; } catch { return {}; } })();
 const ui = {
   view: saved.view === 'feed' ? 'feed' : 'gallery',
   columns: saved.columns ?? null,
   sort: ['custom', 'asc'].includes(saved.sort) ? saved.sort : 'desc',
-  tab: 'recent', section: 'all', author: null, status: null, folder: null, seed: Math.random(),
+  tab: 'recent', section: 'all', author: null, status: null, folder: null, seed: Math.random(), notes: false,
 };
 const inFolders = () => ui.tab === 'folders' && !ui.folder; // a aba Resumos com as pastas fechadas
 const remember = () => localStorage.setItem('visual', JSON.stringify({ view: ui.view, columns: ui.columns, sort: ui.sort }));
@@ -73,9 +75,9 @@ function chip(label, count, active, onclick, key) {
   if (key) node.dataset.key = key;
   return node;
 }
-function dot(i) {
+function dot(color) {
   const node = el('i', { className: 'dot' });
-  node.style.background = COLORS[i % COLORS.length];
+  node.style.background = color;
   return node;
 }
 function renderSidebar() {
@@ -114,9 +116,10 @@ function renderSidebar() {
   $('sections-total').textContent = `(${state.sections.length})`;
   for (const b of $('sort').children) b.setAttribute('aria-pressed', b.dataset.sort === ui.sort);
 
-  $('statuses').replaceChildren(...state.statuses.map(({ id, name }, i) => {
+  $('statuses').replaceChildren(...state.statuses.map((s, i) => {
+    const { id, name } = s;
     const node = chip(name, byStatus[id] ?? 0, ui.status === id, only({ status: ui.status === id ? null : id }));
-    node.prepend(dot(i));
+    node.prepend(dot(statusColor(s, i)));
     return node;
   }));
   $('statuses-total').textContent = `(${state.statuses.length})`;
@@ -277,7 +280,7 @@ function filterPosts() {
   const names = new Map(state.sections.map((s) => [s.id, s.name]));
   if (ui.tab === 'rescue' && !words.length) {
     const byId = new Map(state.posts.map((p) => [p.id, p]));
-    return { found: state.rescue.map((id) => byId.get(id)).filter(Boolean), exact: 0 };
+    return { found: state.rescue.map((id) => byId.get(id)).filter((p) => p && (!ui.notes || p.notes?.length)), exact: 0 };
   }
   const folder = ui.folder && new Set(ui.folder.posts);
   const base = inFolders() ? [] : state.posts.filter((p) => {
@@ -285,6 +288,7 @@ function filterPosts() {
     if (ui.section === 'none' ? p.sections.length : ui.section !== 'all' && !p.sections.includes(ui.section)) return false;
     if (ui.author && p.author?.handle !== ui.author) return false;
     if (ui.status && p.status !== ui.status) return false;
+    if (ui.notes && !p.notes?.length) return false;
     if (ui.tab === 'favorites' && !p.favorite) return false;
     if (ui.tab === 'refs' && !isReference(p)) return false;
     return true;
@@ -355,7 +359,7 @@ function folderNote(folder) {
 function visibleFolders() {
   const words = plain($('search').value).split(/\s+/).filter(Boolean);
   return state.folders
-    .filter((f) => (ui.section === 'all' || f.section === ui.section) && folderPosts(f).length)
+    .filter((f) => (ui.section === 'all' || f.section === ui.section) && folderPosts(f).length && (!ui.notes || folderPosts(f).some((p) => p.notes?.length)))
     .filter((f) => { const text = plain(`${f.title} ${f.synopsis}`); return words.every((w) => text.includes(w)); });
 }
 let shownFolders = '';
@@ -377,7 +381,7 @@ function renderFolders() {
     return card;
   }));
   $('empty').hidden = folders.length > 0;
-  $('empty').textContent = $('search').value.trim() ? t('Nenhuma pasta com essas palavras.')
+  $('empty').textContent = ui.notes ? t('Nenhuma pasta com post-it.') : $('search').value.trim() ? t('Nenhuma pasta com essas palavras.')
     : !state.hasGemini ? t('As pastas aparecem aqui depois que você colocar a chave do Gemini.')
     : state.status.step !== 'idle' || !state.folders.length ? t('O Gemini está juntando seus salvos em pastas. Elas aparecem aqui sozinhas.')
     : t('Esta seção ainda não tem posts parecidos o bastante para virar uma pasta.');
@@ -400,6 +404,12 @@ side.addEventListener('scroll', fades, { passive: true });
 new ResizeObserver(fades).observe(side);
 new MutationObserver(fades).observe(side, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'inert'] });
 for (const fold of side.querySelectorAll('.fold')) fold.addEventListener('transitionend', fades);
+$('notes-filter').onclick = () => {
+  ui.notes = !ui.notes;
+  $('notes-filter').setAttribute('aria-pressed', ui.notes);
+  if (ui.tab === 'folders' && ui.folder) ui.folder = null;
+  changed();
+};
 $('folder-back').onclick = () => { ui.folder = null; changed(); };
 $('another-rescue').onclick = async () => {
   $('another-rescue').disabled = true;
@@ -470,11 +480,13 @@ function renderGrid(keepUntil = 0) {
   cards = new Map();
   placed = 0;
   columns = Array.from({ length: columnCount() }, () => el('div', { className: 'col' }));
+  $('pad').hidden = inFolders() || !state.posts.length;
   if (inFolders()) return renderFolders();
   $('grid').className = `${ui.view} ${ui.tab}`;
   $('grid').replaceChildren(...columns);
   $('empty').hidden = list.length > 0;
   $('empty').textContent = !state.posts.length ? t('Seus salvos vão aparecer aqui depois que você conectar o X.')
+    : ui.notes ? t('Nenhum post com post-it aqui. Arraste um da caixinha no canto até um post.')
     : ui.tab === 'favorites' ? t('Nenhum favorito aqui ainda. Marque a estrela embaixo de um post.')
     : ui.tab === 'refs' ? t('Nenhuma referência com esses filtros.')
     : ui.status ? t('Nada marcado aqui ainda. Use o botão de status embaixo de um post.')
@@ -557,7 +569,8 @@ function createItem(post, many) {
     const at = state.statuses.findIndex((s) => s.id === p.status);
     status.title = at < 0 ? t('Marcar status') : state.statuses[at].name;
     status.setAttribute('aria-label', status.title);
-    status.style.color = at < 0 ? '' : COLORS[at % COLORS.length];
+    status.style.color = at < 0 ? '' : statusColor(state.statuses[at], at);
+    paintNotes(box, p);
     status.onclick = () => openStatusMenu(status, p);
     move.onclick = () => movePost(p);
     remove.onclick = () => removePost(p);
@@ -630,6 +643,158 @@ function setView(change) {
   swap($('grid'), renderKeeping);
 }
 
+// ---------- post-its ----------
+// Ficam colados em um post, na posição em que foram soltos (de 0 a 1 dentro do tweet), em qualquer aba.
+// Só flutuam enquanto são arrastados: soltos fora de um post, voltam para a caixinha.
+const noteSpot = (node, n) => { node.style.setProperty('--x', n.x); node.style.setProperty('--y', n.y); };
+let carrying = null;
+function findNote(id) {
+  for (const post of state.posts) { const note = post.notes?.find((n) => n.id === id); if (note) return { post, note }; }
+  return null;
+}
+function paintNotes(box, p) {
+  let layer = box.querySelector(':scope > .notes');
+  if (!layer) { layer = el('div', { className: 'notes' }); box.append(layer); }
+  const wanted = new Set((p.notes ?? []).map((n) => n.id));
+  for (const node of [...layer.children]) if (!wanted.has(node.dataset.id)) node.remove();
+  for (const n of p.notes ?? []) {
+    if (carrying?.id === n.id) continue;
+    let node = layer.querySelector(`[data-id="${n.id}"]`);
+    if (!node) { node = makeNote(n.id); layer.append(node); }
+    noteSpot(node, n);
+    const area = node.querySelector('textarea');
+    if (document.activeElement !== area && !node.pending) area.value = n.text;
+  }
+}
+function makeNote(id) {
+  const area = el('textarea', { placeholder: t('Escreva aqui'), maxLength: 600, spellcheck: false });
+  area.setAttribute('aria-label', t('Post-it'));
+  const remove = el('button', { className: 'note-remove', title: t('Tirar o post-it') }, icon('close'));
+  remove.setAttribute('aria-label', t('Tirar o post-it'));
+  const node = el('div', { className: 'note' }, area, remove);
+  node.dataset.id = id;
+  const save = () => {
+    clearTimeout(node.timer);
+    const found = findNote(id);
+    if (!found) return;
+    found.note.text = area.value;
+    act('/api/notes/save', { post: found.post.id, note: found.note }).then(() => { node.pending = false; });
+  };
+  area.oninput = () => { node.pending = true; clearTimeout(node.timer); node.timer = setTimeout(save, 600); };
+  area.onblur = () => { if (node.pending) save(); };
+  area.onkeydown = (e) => { if (e.key === 'Escape') area.blur(); };
+  remove.onpointerdown = (e) => e.stopPropagation();
+  remove.onclick = () => throwAway(node, id);
+  node.addEventListener('pointerdown', (e) => {
+    if (e.button || (e.target === area && document.activeElement === area)) return; // escrevendo: seleciona o texto normalmente
+    e.preventDefault();
+    const found = findNote(id);
+    if (found) carry(e, { id, text: found.note.text, from: { post: found.post.id, x: found.note.x, y: found.note.y }, node, area });
+  });
+  return node;
+}
+/** Tira o post-it. Se tinha algo escrito, dá para desfazer. */
+async function throwAway(node, id, already) {
+  const found = findNote(id);
+  if (!found) return;
+  const { post, note } = found;
+  post.notes = post.notes.filter((n) => n.id !== id);
+  if (!already) await node.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.6) rotate(-8deg)' }], { duration: 200, easing: 'ease-in' }).finished.catch(() => {});
+  node.remove();
+  await act('/api/notes/remove', { id });
+  if (note.text.trim()) toast(t('Post-it tirado.'), t('Desfazer'), () => { (post.notes ??= []).push(note); act('/api/notes/save', { post: post.id, note }); }, 7000);
+}
+const boxAt = (x, y) => {
+  const box = document.elementFromPoint(x, y)?.closest('.embed');
+  return box && !box.closest('.thread .item:not(.open)') ? box : null;
+};
+/** Segura um post-it (novo, saindo da caixinha, ou um que já estava colado) até soltar. */
+function carry(e, { id, text, from, node, area, start }) {
+  const rect = start ?? node.getBoundingClientRect();
+  const grab = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  const begin = { x: e.clientX, y: e.clientY };
+  let flying = null;
+  let target = null;
+  let last = e;
+  const lift = () => {
+    carrying = { id };
+    flying = el('div', { className: 'note flying' }, el('textarea', { value: text, tabIndex: -1, readOnly: true }));
+    flying.style.width = `${rect.width}px`;
+    flying.style.height = `${rect.height}px`;
+    document.body.append(flying);
+    document.body.classList.add('noting');
+    if (node) node.style.visibility = 'hidden';
+  };
+  const follow = (ev) => {
+    last = ev;
+    flying.style.left = `${ev.clientX - grab.x}px`;
+    flying.style.top = `${ev.clientY - grab.y}px`;
+    const next = boxAt(ev.clientX, ev.clientY);
+    if (next !== target) { target?.classList.remove('note-target'); next?.classList.add('note-target'); target = next; }
+  };
+  const edges = () => { // perto da borda da janela, a página rola para levar o post-it até lá
+    if (!flying) return;
+    const y = last.clientY, edge = 80;
+    const speed = y < edge ? y - edge : y > innerHeight - edge ? y - (innerHeight - edge) : 0;
+    if (speed) { scrollBy(0, speed * 0.3); follow(last); }
+    requestAnimationFrame(edges);
+  };
+  const move = (ev) => {
+    if (!flying) { if (!start && Math.hypot(ev.clientX - begin.x, ev.clientY - begin.y) < 4) return; lift(); edges(); }
+    follow(ev);
+  };
+  const up = async (ev) => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    if (!flying) { // só um clique: escreve
+      if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }
+      return;
+    }
+    if (ev.type === 'pointerup') follow(ev);
+    const box = target;
+    target?.classList.remove('note-target');
+    document.body.classList.remove('noting');
+    const done = () => { flying.remove(); carrying = null; };
+    if (!box) {
+      // Fora de um post: volta para a caixinha.
+      const pad = $('pad').getBoundingClientRect();
+      const r = flying.getBoundingClientRect();
+      await flying.animate([{ transform: 'rotate(-3deg) scale(1.06)', opacity: 1 }, { transform: `translate(${pad.left + pad.width / 2 - r.left - r.width / 2}px, ${pad.top + pad.height / 2 - r.top - r.height / 2}px) scale(.3)`, opacity: 0 }], { duration: 320, easing: 'cubic-bezier(.5, 0, .7, .4)' }).finished.catch(() => {});
+      done();
+      if (from) throwAway(node, id, true);
+      return;
+    }
+    const b = box.getBoundingClientRect();
+    const r = flying.getBoundingClientRect();
+    const spot = (v) => Math.min(1, Math.max(0, v));
+    const note = { id, text: findNote(id)?.note.text ?? text, x: spot((r.left - b.left) / b.width), y: spot((r.top - b.top) / b.height) };
+    const post = state.posts.find((p) => p.id === box.dataset.id);
+    for (const p of state.posts) if (p.notes?.some((n) => n.id === id)) p.notes = p.notes.filter((n) => n.id !== id);
+    (post.notes ??= []).push(note);
+    done();
+    node?.remove();
+    for (const other of document.querySelectorAll(`.embed[data-id="${post.id}"]`)) paintNotes(other, post);
+    const placedNote = box.querySelector(`.notes [data-id="${id}"]`);
+    placedNote?.animate([{ transform: 'rotate(-3deg) scale(1.06)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    if (!from) placedNote?.querySelector('textarea').focus();
+    act('/api/notes/save', { post: post.id, note });
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+  if (start) { lift(); follow(e); edges(); }
+}
+$('pad').addEventListener('pointerdown', (e) => {
+  if (e.button) return;
+  e.preventDefault();
+  const top = $('pad').querySelector('.top').getBoundingClientRect();
+  const size = { width: 116, height: 104 };
+  const start = { left: e.clientX - size.width / 2, top: e.clientY - size.height / 2, ...size };
+  carry(e, { id: crypto.randomUUID(), text: '', from: null, start });
+  void top;
+});
+
 // ---------- status ----------
 function openStatusMenu(button, p) {
   const menu = $('status-menu');
@@ -639,7 +804,7 @@ function openStatusMenu(button, p) {
     return node;
   };
   menu.replaceChildren(
-    ...state.statuses.map((s, i) => option(s.id, s.name, dot(i))),
+    ...state.statuses.map((s, i) => option(s.id, s.name, dot(statusColor(s, i)))),
     ...(p.status ? [option(null, t('Tirar o status'), icon('close'))] : []),
     el('button', { className: 'more', onclick: () => { menu.hidePopover(); openManage('statuses'); } }, icon('gear'), el('span', { textContent: t('Configurar status') })));
   menu.showPopover();
@@ -653,7 +818,7 @@ addEventListener('scroll', () => $('status-menu').matches(':popover-open') && $(
 // ---------- configurar seções e status ----------
 const MANAGE = {
   sections: { title: 'Seções', help: 'Clique em um nome para mudar. O ícone de imagem diz se os posts da seção aparecem em Referências.', add: 'Nova seção', removed: 'Os posts continuam salvos no app.' },
-  statuses: { title: 'Status', help: 'Clique em um nome para mudar. São as etiquetas que você põe nos posts.', add: 'Novo status', removed: 'Os posts continuam salvos, só perdem a etiqueta.' },
+  statuses: { title: 'Status', help: 'Clique em um nome para mudar e na bolinha para trocar a cor. São as etiquetas que você põe nos posts.', add: 'Novo status', removed: 'Os posts continuam salvos, só perdem a etiqueta.' },
 };
 let managing = 'sections';
 function openManage(kind) {
@@ -675,7 +840,25 @@ function renderManage() {
       if (!input.value.trim() || !await act(`/api/${kind}/rename`, { id: item.id, name: input.value })) input.value = item.name;
       else item.name = input.value.trim();
     };
-    const row = el('li', {}, ...(kind === 'statuses' ? [dot(i)] : []), input);
+    const row = el('li', {}, input);
+    if (kind === 'statuses') {
+      const swatch = el('button', { className: 'swatch', title: t('Mudar a cor') }, dot(statusColor(item, i)));
+      swatch.setAttribute('aria-label', t('Mudar a cor de {name}', { name: item.name }));
+      swatch.onclick = () => {
+        const open = row.querySelector('.palette');
+        if (open) return open.remove();
+        const palette = el('div', { className: 'palette' }, ...PALETTE.map((color) => {
+          const option = el('button', { onclick: async () => { if (await act('/api/statuses/color', { id: item.id, color })) { renderManage(); renderSidebar(); } } });
+          option.style.background = color;
+          option.setAttribute('aria-label', color);
+          option.setAttribute('aria-pressed', color === statusColor(item, i));
+          return option;
+        }), el('button', { className: 'icon', title: t('Fechar'), onclick: () => palette.remove() }, icon('close')));
+        row.append(palette);
+        rise([palette]);
+      };
+      row.prepend(swatch);
+    }
     if (kind === 'sections') {
       const board = el('button', { className: 'icon' }, icon('image'));
       const paint = () => { board.setAttribute('aria-pressed', item.visual); board.title = item.visual ? t('Aparece em Referências') : t('Não aparece em Referências'); board.setAttribute('aria-label', board.title); };

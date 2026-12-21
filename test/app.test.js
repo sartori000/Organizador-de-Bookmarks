@@ -480,6 +480,23 @@ test('resumos: monta as pastas uma vez por seção e só refaz quando ela cresce
   assert.equal(store.db.folders.length, 1);
 });
 
+test('post-its: colar, mover de post, escrever e tirar', () => {
+  const { store } = setup(0);
+  store.db.posts.a = { id: 'a', text: '', links: [], sections: [] };
+  store.db.posts.b = { id: 'b', text: '', links: [], sections: [] };
+  store.saveNote('a', { id: 'n1', x: 0.8, y: 2, text: 'ideia' });
+  assert.deepEqual(store.db.posts.a.notes, [{ id: 'n1', x: 0.8, y: 1, text: 'ideia' }], 'a posição fica dentro do tweet');
+  store.saveNote('b', { id: 'n1', x: 0.1, y: 0.2, text: 'ideia boa' });
+  assert.equal(store.db.posts.a.notes, undefined, 'mudou de post');
+  assert.equal(store.db.posts.b.notes[0].text, 'ideia boa');
+  assert.throws(() => store.saveNote('nao-existe', { id: 'n2' }));
+  store.removeNote('n1');
+  assert.equal(store.db.posts.b.notes, undefined);
+  store.setStatusColor('test', '#ff6b6b');
+  assert.equal(store.db.statuses[0].color, '#ff6b6b');
+  assert.throws(() => store.setStatusColor('test', 'red'));
+});
+
 test('resgate: atualizar troca os cinco', async () => {
   const { store, worker } = setup(100);
   await worker.run();

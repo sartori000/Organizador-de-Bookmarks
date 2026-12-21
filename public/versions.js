@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.0.3',
+    date: '2026-12-21',
+    pt: ['A setinha ao lado de Seções, Status e Autores agora abre e fecha.'],
+    en: ['The arrow next to Sections, Status and Authors now opens and closes them.'],
+    es: ['La flecha junto a Secciones, Estados y Autores ahora abre y cierra.'],
+  },
+  {
     version: '1.0.2',
     date: '2026-12-21',
     pt: ['O app agora se chama Bookmarks.', 'Resumos com cor: cada pasta tem a sua, e ela não muda mais.', 'Segure e arraste uma pasta dos Resumos para mudar a ordem. Ela fica do jeito que você deixar.', 'Atualização mais rápida: a versão nova é preparada com o app aberto e só fecha na hora da troca.'],

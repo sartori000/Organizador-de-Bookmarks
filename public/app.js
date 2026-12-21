@@ -774,6 +774,8 @@ for (const b of $('sort').children) {
     flip($('sections'), renderSidebar);
   };
 }
+// A setinha do lado abre e fecha igual ao título.
+for (const arrow of document.querySelectorAll('.head > svg')) arrow.addEventListener('click', () => arrow.parentElement.querySelector('[aria-expanded]').click());
 for (const head of document.querySelectorAll('.head > [aria-expanded]')) {
   head.onclick = () => {
     const open = head.getAttribute('aria-expanded') !== 'true';

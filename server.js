@@ -59,7 +59,7 @@ const publicState = (knownRev) => ({
   statuses: store.db.statuses,
   folders: store.db.folders.map((f) => ({ ...f, title: store.tr(f.title, f.lang), synopsis: store.tr(f.synopsis, f.lang) })),
   posts: knownRev === store.rev ? undefined : store.posts().filter((p) => !p.removing).sort((a, b) => b.order - a.order)
-    .map((p) => ({ ...p, summary: store.tr(p.summary, p.lang) })),
+    .map((p) => ({ ...p, summary: store.tr(p.summary, p.lang), waiting: store.waiting(p.summary, p.lang) || undefined })),
   status: worker.status(),
 });
 
@@ -72,6 +72,7 @@ const actions = {
     start({ force: true });
   },
   '/api/lang': (b) => { store.setLang(b.lang); start(); },
+  '/api/translate': (b) => { worker.translateFirst(b.ids); start(); return {}; },
   '/api/sync': (b) => { start({ force: b.force === true }); },
   '/api/search': async (b) => ({ ids: (await searchPosts(store, b.text)).map((r) => r.id) }),
   '/api/refresh-details': () => { start({ details: true }); },

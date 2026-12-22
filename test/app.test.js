@@ -553,3 +553,27 @@ test('língua: traduz uma vez o que a IA escreveu e respeita o que a pessoa escr
   assert.equal(store.db.posts['900'].lang, 'en', 'o que nasce em inglês não é traduzido');
   assert.equal(translations, before);
 });
+
+test('língua: traduz primeiro o que está na tela, e trocar de língua no meio não joga nada fora', async () => {
+  const { store, worker } = setup(40);
+  await worker.run();
+  const old = store.posts().sort((a, b) => a.order - b.order)[0];
+  old.summary = 'O mais antigo.';
+  const saves = [];
+  const { saveTranslations } = store;
+  store.saveTranslations = function (pairs, lang) { saves.push([lang, pairs.map(([text]) => text)]); return saveTranslations.call(this, pairs, lang); };
+  store.setLang('en');
+  worker.translateFirst([old.id, 'nao-existe', 7]);
+  assert.ok(store.waiting(old.summary, old.lang));
+  const running = worker.run({ force: true });
+  while (worker.step !== 'translating') await new Promise((r) => setTimeout(r, 1));
+  store.setLang('pt'); // no meio do pedido
+  await running;
+  assert.deepEqual(saves[0], ['en', ['O mais antigo.']]);
+  store.setLang('en');
+  assert.equal(store.tr(old.summary, old.lang), 'en:O mais antigo.');
+  store.translationFailed(['Pulado.'], 'en'); store.translationFailed(['Pulado.'], 'en');
+  assert.ok(store.waiting('Pulado.'), 'pede de novo o que a IA pulou');
+  store.translationFailed(['Pulado.'], 'en');
+  assert.ok(!store.waiting('Pulado.'), 'mas não para sempre');
+});

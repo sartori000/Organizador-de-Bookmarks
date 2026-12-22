@@ -18,7 +18,8 @@ const ui = {
   view: saved.view === 'feed' ? 'feed' : 'gallery',
   columns: saved.columns ?? null,
   sort: ['custom', 'asc'].includes(saved.sort) ? saved.sort : 'desc',
-  tab: 'recent', section: 'all', author: null, status: null, folder: null, seed: Math.random(), notes: false,
+  tab: 'recent', section: 'all', author: null, status: null, folder: null, seed: Math.random(), notes: false, media: 'all',
+  refSeed: Number(localStorage.getItem('refSeed')) || Math.random(), // a ordem das Referências, que só muda ao clicar de novo na aba
 };
 const inFolders = () => ui.tab === 'folders' && !ui.folder; // a aba Resumos com as pastas fechadas
 const remember = () => localStorage.setItem('visual', JSON.stringify({ view: ui.view, columns: ui.columns, sort: ui.sort }));
@@ -227,6 +228,7 @@ function renderStatus() {
 // ---------- cabeçalho ----------
 $('tabs').append(el('span', { className: 'thumb' }), ...TABS.map(([id, label]) => {
   const button = el('button', { textContent: label, onclick: () => {
+    if (id === 'refs' && ui.tab === 'refs') { ui.refSeed = Math.random(); localStorage.setItem('refSeed', ui.refSeed); } // já estava nela: embaralha
     ui.tab = id;
     ui.folder = null;
     if (id === 'discover') ui.seed = Math.random();
@@ -267,7 +269,7 @@ function renderHeader() {
 }
 
 // ---------- lista ----------
-const hash = (id) => { let h = ui.seed * 2 ** 32 | 0; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const hash = (id, seed) => { let h = seed * 2 ** 32 | 0; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const age = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0); // ids do X crescem com o tempo
 
 /** Vai para o painel de referências? O que a pessoa marcou à mão vale mais que o palpite do app. */
@@ -292,16 +294,17 @@ function filterPosts() {
     if (ui.status && p.status !== ui.status) return false;
     if (ui.notes && !p.notes?.length) return false;
     if (ui.tab === 'favorites' && !p.favorite) return false;
-    if (ui.tab === 'refs' && !isReference(p)) return false;
+    if (ui.tab === 'refs' && (!isReference(p) || (ui.media !== 'all' && p.media !== ui.media))) return false;
     return true;
   });
   const found = !words.length ? base : base.filter((p) => {
-    const text = plain([p.text, p.summary, p.author?.name, p.author?.handle, ...p.sections.map((s) => names.get(s)), ...p.links.flatMap((l) => [l.title, l.url])].join(' '));
+    const text = plain([p.text, p.summary, p.author?.name, p.author?.handle, ...p.sections.map((s) => names.get(s)), ...p.links.flatMap((l) => [l.title, l.url]), ...(p.notes ?? []).map((n) => n.text)].join(' ')); // inclui o que está escrito nos post-its
     return words.every((w) => text.includes(w));
   });
   if (folder) found.sort((a, b) => ui.folder.posts.indexOf(a.id) - ui.folder.posts.indexOf(b.id));
   if (ui.tab === 'oldest') found.reverse();
-  if (ui.tab === 'discover') found.sort((a, b) => hash(a.id) - hash(b.id));
+  const seed = { discover: ui.seed, refs: ui.refSeed }[ui.tab];
+  if (seed) found.sort((a, b) => hash(a.id, seed) - hash(b.id, seed));
   const exact = found.length;
   if (words.length && similar.text === query) {
     const has = new Set(found.map((p) => p.id));
@@ -339,7 +342,10 @@ function renderCaption(total, exact) {
   else if (ui.tab === 'refs' && total) text = t('{n} referências visuais. Clique na imagem embaixo de um post para tirar daqui ou colocar.', { n: number(total) });
   else if (inFolders() && !query && visibleFolders().length) text = t('Salvos que falam da mesma coisa, juntos em pastas com um resumo do que tem dentro.');
   $('caption').firstElementChild.textContent = text;
-  $('caption').hidden = !text;
+  const refs = ui.tab === 'refs';
+  $('media-filter').hidden = !refs;
+  for (const b of $('media-filter').children) b.setAttribute('aria-pressed', b.dataset.media === ui.media);
+  $('caption').hidden = !text && !refs;
   $('another-rescue').hidden = ui.tab !== 'rescue' || Boolean(query);
   const { folder } = ui;
   $('folder-head').hidden = !folder;
@@ -412,6 +418,7 @@ $('notes-filter').onclick = () => {
   if (ui.tab === 'folders' && ui.folder) ui.folder = null;
   changed();
 };
+for (const b of $('media-filter').children) b.onclick = () => { ui.media = b.dataset.media; changed(); };
 $('folder-back').onclick = () => { ui.folder = null; changed(); };
 $('another-rescue').onclick = async () => {
   $('another-rescue').disabled = true;
@@ -466,6 +473,7 @@ function refreshList() {
     }
   }
   $('empty').hidden = list.length > 0;
+  translateSeen();
 }
 
 // ---------- grade ----------
@@ -512,7 +520,28 @@ function fill() {
   let guard = BATCH * 5;
   while (placed < list.length && guard-- && top + Math.min(...columns.map(bottom)) < limit) place();
   if (placed >= list.length) renderStatus();
+  translateSeen();
 }
+
+/** Avisa o app quais descrições na tela ainda estão em outra língua, para traduzir essas primeiro. */
+let seenTimer;
+let seenBefore = '';
+function translateSeen() {
+  clearTimeout(seenTimer);
+  if (!state.hasGemini || ui.tab === 'refs') return; // nas Referências as descrições não aparecem
+  seenTimer = setTimeout(() => {
+    const ids = list.slice(0, placed).filter((e) => {
+      if (!e.posts.some((p) => p.waiting)) return false;
+      const { top, bottom: end } = cards.get(e.key)?.node.getBoundingClientRect() ?? {};
+      return end > 0 && top < innerHeight * 1.5;
+    }).flatMap((e) => e.posts.filter((p) => p.waiting).map((p) => p.id));
+    const key = ids.join();
+    if (!key || key === seenBefore) return;
+    seenBefore = key;
+    api('/api/translate', { ids }).catch(() => {});
+  }, 200);
+}
+addEventListener('scroll', translateSeen, { passive: true });
 
 /** Altura provável do embed, para a grade não pular enquanto ele carrega. */
 function guessHeight(post, width) {

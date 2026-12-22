@@ -126,12 +126,15 @@ header { position: sticky; top: 0; z-index: 2; display: grid; grid-template-colu
 #caption { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 14px; padding: 4px 2px 18px; color: var(--muted); font-size: 14px; text-align: center; }
 #caption[hidden] { display: none; }
 #caption .pill { padding: 5px 12px; font-size: 13px; color: var(--text); }
+#caption .segments { order: -1; } /* nas Referências: o filtro em cima e a explicação embaixo */
+#caption:has(.segments:not([hidden])) { flex-direction: column; }
+.segments[hidden] { display: none; }
 #caption .pill svg { width: 15px; height: 15px; }
 
 #setup .warn { color: #ffd166; font-weight: 600; }
 
 /* Post-its */
-.notes { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.notes { position: absolute; inset: 0; z-index: 1; /* embaixo do cabeçalho, que é 2 */ pointer-events: none; }
 .note { position: absolute; left: min(calc(var(--x) * 100%), calc(100% - 116px)); top: min(calc(var(--y) * 100%), calc(100% - 104px)); width: 116px; height: 104px; padding: 10px 10px 8px; border-radius: 3px; border-bottom: 5px solid var(--edge); background: var(--face); color: #2b2100; pointer-events: auto; cursor: grab; touch-action: none; }
 .note textarea { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; resize: none; outline: 0; color: inherit; font: 500 13px/1.35 Geist, system-ui, sans-serif; overflow: hidden; cursor: inherit; scrollbar-width: none; }
 .note textarea:focus { cursor: text; overflow-y: auto; }
@@ -327,10 +330,10 @@ header { position: sticky; top: 0; z-index: 2; display: grid; grid-template-colu
 
 /* Língua */
 .language { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
-#language { display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); }
-#language button { padding: 6px 13px; border-radius: 99px; font-size: 13.5px; color: var(--muted); transition: background .2s, color .2s; }
-#language button:hover { color: var(--text); }
-#language button[aria-pressed=true] { background: var(--text); color: #000; font-weight: 500; }
+#language, .segments { display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--bg); border: 1px solid var(--line); }
+#language button, .segments button { padding: 6px 13px; border-radius: 99px; font-size: 13.5px; color: var(--muted); transition: background .2s, color .2s; }
+#language button:hover, .segments button:hover { color: var(--text); }
+#language button[aria-pressed=true], .segments button[aria-pressed=true] { background: var(--text); color: #000; font-weight: 500; }
 
 /* Créditos */
 .credits > button { padding: 0; font-size: 12.5px; color: var(--muted); opacity: .7; }

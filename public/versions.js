@@ -4,9 +4,9 @@ export const VERSIONS = [
   {
     version: '1.1.0',
     date: '2026-12-22',
-    pt: ['A busca também acha o que está escrito nos post-its.', 'Referências com filtro: Todos, Imagens ou Vídeos.', 'Referências em ordem embaralhada. Clicar de novo na aba embaralha outra vez; sair e voltar mantém a ordem.', 'Ao trocar de língua, as descrições que estão na tela são traduzidas primeiro, e nada do que já foi traduzido se perde.', 'Os post-its passam por baixo do cabeçalho.'],
-    en: ['Search also finds what is written on sticky notes.', 'References can be filtered: All, Images or Videos.', 'References in shuffled order. Click the tab again to reshuffle; leaving and coming back keeps the order.', 'When you change the language, the descriptions on screen are translated first, and finished translations are never lost.', 'Sticky notes go under the header.'],
-    es: ['La búsqueda también encuentra lo escrito en las notas.', 'Referencias con filtro: Todos, Imágenes o Videos.', 'Referencias en orden aleatorio. Haz clic otra vez en la pestaña para mezclar; salir y volver mantiene el orden.', 'Al cambiar de idioma, las descripciones en pantalla se traducen primero, y nada de lo ya traducido se pierde.', 'Las notas pasan por debajo del encabezado.'],
+    pt: ['A busca também acha o que está escrito nos post-its.', 'Referências com filtro: Todos, Imagens ou Vídeos. GIFs novos aparecem nos dois.', 'Referências em ordem embaralhada. Clicar de novo na aba embaralha outra vez; sair e voltar mantém a ordem.', 'Ao trocar de língua, as descrições que estão na tela são traduzidas primeiro, e nada do que já foi traduzido se perde.', 'Os post-its passam por baixo do cabeçalho.'],
+    en: ['Search also finds what is written on sticky notes.', 'References can be filtered: All, Images or Videos. New GIFs show in both.', 'References in shuffled order. Click the tab again to reshuffle; leaving and coming back keeps the order.', 'When you change the language, the descriptions on screen are translated first, and finished translations are never lost.', 'Sticky notes go under the header.'],
+    es: ['La búsqueda también encuentra lo escrito en las notas.', 'Referencias con filtro: Todos, Imágenes o Videos. Los GIF nuevos aparecen en ambos.', 'Referencias en orden aleatorio. Haz clic otra vez en la pestaña para mezclar; salir y volver mantiene el orden.', 'Al cambiar de idioma, las descripciones en pantalla se traducen primero, y nada de lo ya traducido se pierde.', 'Las notas pasan por debajo del encabezado.'],
   },
   {
     version: '1.0.9',

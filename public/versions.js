@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.1.1',
+    date: '2026-12-22',
+    pt: ['Autores em ordem de mais salvos, menos salvos ou alfabética, com botão para mostrar mais.'],
+    en: ['Authors sorted by most saved, least saved or alphabetically, with a button to show more.'],
+    es: ['Autores en orden de más guardados, menos guardados o alfabético, con un botón para mostrar más.'],
+  },
+  {
     version: '1.1.0',
     date: '2026-12-22',
     pt: ['A busca também acha o que está escrito nos post-its.', 'Referências com filtro: Todos, Imagens ou Vídeos.', 'Referências em ordem embaralhada. Clicar de novo na aba embaralha outra vez; sair e voltar mantém a ordem.', 'Ao trocar de língua, as descrições que estão na tela são traduzidas primeiro, e nada do que já foi traduzido se perde.', 'Os post-its passam por baixo do cabeçalho.'],

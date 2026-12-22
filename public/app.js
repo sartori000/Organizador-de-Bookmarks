@@ -11,6 +11,7 @@ const MAX_COLUMNS = 6;
 const TABS = [['recent', 'Recentes'], ['oldest', 'Antigos'], ['discover', 'Descobrir'], ['folders', 'Resumos'], ['rescue', 'Revisitar'], ['refs', 'Referências'], ['favorites', 'Favoritos']];
 const COLORS = ['#ffd166', '#5fd38d', '#6cb9ff', '#ff8fa3', '#c6a0ff', '#ffb27a']; // um por status, na ordem da lista
 const PALETTE = ['#ffd166', '#ffb27a', '#ff6b6b', '#ff8fa3', '#f78fe0', '#c6a0ff', '#6cb9ff', '#4dd4c6', '#5fd38d', '#b8e05a', '#9aa5b1']; // cores que a pessoa pode escolher
+const AUTHORS_STEP = 30; // quantos autores a barra mostra de cada vez
 const statusColor = (s, i) => s.color ?? COLORS[i % COLORS.length];
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem('visual')) ?? {}; } catch { return {}; } })();
@@ -18,11 +19,13 @@ const ui = {
   view: saved.view === 'feed' ? 'feed' : 'gallery',
   columns: saved.columns ?? null,
   sort: ['custom', 'asc'].includes(saved.sort) ? saved.sort : 'desc',
+  authorSort: ['asc', 'name'].includes(saved.authorSort) ? saved.authorSort : 'desc',
+  authorsShown: AUTHORS_STEP,
   tab: 'recent', section: 'all', author: null, status: null, folder: null, seed: Math.random(), notes: false, media: 'all',
   refSeed: Number(localStorage.getItem('refSeed')) || Math.random(), // a ordem das Referências, que só muda ao clicar de novo na aba
 };
 const inFolders = () => ui.tab === 'folders' && !ui.folder; // a aba Resumos com as pastas fechadas
-const remember = () => localStorage.setItem('visual', JSON.stringify({ view: ui.view, columns: ui.columns, sort: ui.sort }));
+const remember = () => localStorage.setItem('visual', JSON.stringify({ view: ui.view, columns: ui.columns, sort: ui.sort, authorSort: ui.authorSort }));
 let state = null;
 let list = [];         // entradas da grade: um post, ou uma conversa com vários salvos
 let placed = 0;        // quantas já estão na grade
@@ -126,10 +129,20 @@ function renderSidebar() {
   }));
   $('statuses-total').textContent = `(${state.statuses.length})`;
 
-  const authors = [...byAuthor.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  // Troca letras enfeitadas pelas normais e pula os símbolos do começo, senão esses nomes viriam antes do A.
+  const spelled = new Map([...byAuthor.values()].map((a) => [a, /[0-9\p{Script=Latin}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\p{Script=Hangul}\p{Script=Cyrillic}].*/su.exec(a.name.normalize('NFKC'))?.[0] ?? a.handle]));
+  const { compare } = new Intl.Collator(locale(), { sensitivity: 'base', numeric: true });
+  const byName = (a, b) => compare(spelled.get(a), spelled.get(b));
+  const authors = [...byAuthor.values()].sort({ desc: (a, b) => b.count - a.count || byName(a, b), asc: (a, b) => a.count - b.count || byName(a, b), name: byName }[ui.authorSort]);
+  for (const b of $('author-sort').children) b.setAttribute('aria-pressed', b.dataset.sort === ui.authorSort);
+  const shown = authors.slice(0, ui.authorsShown);
+  const chosen = authors.find((a) => a.handle === ui.author);
+  if (chosen && !shown.includes(chosen)) shown.unshift(chosen); // o que está filtrando fica sempre à vista
+  const rest = authors.length - ui.authorsShown;
   $('authors-total').textContent = `(${number(authors.length)})`;
-  $('authors').replaceChildren(...authors.slice(0, 30).map((a) =>
-    chip(a.name, a.count, ui.author === a.handle, only({ author: ui.author === a.handle ? null : a.handle }))));
+  $('authors').replaceChildren(...shown.map((a) =>
+    chip(a.name, a.count, ui.author === a.handle, only({ author: ui.author === a.handle ? null : a.handle }), a.handle)),
+  ...(rest > 0 ? [el('button', { className: 'chip add', textContent: t('Mostrar mais'), title: t('Faltam {n}', { n: number(rest) }), onclick: () => { ui.authorsShown += AUTHORS_STEP * 2; renderSidebar(); } })] : []));
 }
 const sortable = makeSortable($('sections'), '.drag', (keys) => {
   ui.sort = 'custom';
@@ -1065,6 +1078,16 @@ for (const b of $('sort').children) {
     ui.sort = b.dataset.sort;
     remember();
     flip($('sections'), renderSidebar);
+  };
+}
+for (const b of $('author-sort').children) {
+  b.onclick = () => {
+    ui.authorSort = b.dataset.sort;
+    ui.authorsShown = AUTHORS_STEP;
+    remember();
+    flip($('authors'), renderSidebar);
+    const head = b.closest('.head').querySelector('[aria-expanded]');
+    if (head.getAttribute('aria-expanded') !== 'true') head.click(); // fechada, a mudança não apareceria
   };
 }
 // A setinha do lado abre e fecha igual ao título.

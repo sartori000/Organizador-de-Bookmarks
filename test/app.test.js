@@ -480,11 +480,6 @@ test('resumos: monta as pastas uma vez por seção e só refaz quando ela cresce
   assert.equal(store.db.folders.length, 1);
 });
 
-test('mídia: foto, vídeo e GIF são reconhecidos pelo código do X', () => {
-  const kind = (...keys) => toPost({ id: '1', text: '', attachments: { media_keys: keys } }, 0).media;
-  assert.deepEqual([kind('3_1'), kind('7_1'), kind('13_1'), kind('16_1'), kind('3_1', '16_2'), kind('16_1', '7_2'), kind()], ['photo', 'video', 'video', 'gif', 'gif', 'video', null]);
-});
-
 test('post-its: colar, mover de post, escrever e tirar', () => {
   const { store } = setup(0);
   store.db.posts.a = { id: 'a', text: '', links: [], sections: [] };

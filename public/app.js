@@ -294,7 +294,7 @@ function filterPosts() {
     if (ui.status && p.status !== ui.status) return false;
     if (ui.notes && !p.notes?.length) return false;
     if (ui.tab === 'favorites' && !p.favorite) return false;
-    if (ui.tab === 'refs' && (!isReference(p) || (ui.media !== 'all' && p.media !== ui.media && p.media !== 'gif'))) return false; // GIF aparece em Imagens e em Vídeos
+    if (ui.tab === 'refs' && (!isReference(p) || (ui.media !== 'all' && p.media !== ui.media))) return false;
     return true;
   });
   const found = !words.length ? base : base.filter((p) => {

@@ -31,8 +31,8 @@ test('todo texto usado na tela está na lista', () => {
 });
 
 test('todo erro mostrado para a pessoa tem tradução', () => {
-  for (const f of ['public/ask.js', 'lib/store.js', 'lib/boards.js', 'lib/files.js', 'lib/voice.js', 'lib/assistant.js', 'lib/research.js', 'lib/x.js', 'lib/gemini.js', 'lib/worker.js', 'server.js'])
-    for (const [, , message] of read(f).matchAll(/Error\((['`])(.+?)\1/g)) {
+  for (const f of ['public/ask.js', 'lib/store.js', 'lib/boards.js', 'lib/files.js', 'lib/voice.js', 'lib/assistant.js', 'lib/research.js', 'lib/answer.js', 'lib/backup.js', 'lib/x.js', 'lib/gemini.js', 'lib/worker.js', 'server.js'])
+    for (const [, , message] of read(f).matchAll(/(?:Error\(|\.error = )(?:)(['`])(.+?)\1/g)) {
       const real = message.replace(/\$\{[^}]*status\}/, '500').replace(/\$\{.*\}/, 'detalhe');
       assert.notEqual(translate('en', real), real, f + ': ' + message);
     }

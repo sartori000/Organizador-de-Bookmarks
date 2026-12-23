@@ -3,6 +3,7 @@ import { t, locale } from '/i18n.js';
 import { createEmbeds } from '/embeds.js';
 import { createAsk } from '/ask.js';
 import { COLUMN, arrange, shelve } from '/plan.js';
+import { findInBoards } from '/find.js';
 import { drawChart, kindsFor, toText, fromText } from '/charts.js';
 import { SIDES, SHAPES, anchor, connect, route, head, shapePath, strokePath } from '/lines.js';
 
@@ -1497,6 +1498,30 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
       if (name) await openBoard(await newBoard(name));
     }) }));
   }
+  const search = (query) => findInBoards(boards.map((b) => ({ id: b.id, name: b.name, items: [...b.items.values()] })), query);
+  /** Abre o quadro já no item achado. */
+  async function openAt(id, item) {
+    await enter();
+    const b = boards.find((x) => x.id === id);
+    if (!b) return;
+    await openBoard(b);
+    const found = items.get(item);
+    if (!found) return fit();
+    select([item]);
+    fit([found]);
+    if (found.type === 'comment') openThread(item);
+  }
+  let boardTimer;
+  function renderFound() {
+    const query = $('board-search').value.trim(), box = $('board-found');
+    box.hidden = !query;
+    $('boards').hidden = Boolean(query);
+    if (!query || !boards) return;
+    const hits = search(query);
+    box.replaceChildren(...hits.map((hit) => el('button', { onclick: () => openAt(hit.board, hit.item).catch((err) => toast(err.message)) }, el('span', { textContent: hit.text || hit.name }), ...(hit.text ? [el('small', { textContent: hit.name })] : []))),
+      ...(hits.length ? [] : [el('p', { textContent: t('Nada escrito nos quadros com essas palavras.') })]));
+  }
+  $('board-search').oninput = () => { clearTimeout(boardTimer); boardTimer = setTimeout(renderFound, 150); };
   /** Escreve o nome ali mesmo: Enter ou clicar fora salva, Esc desiste. */
   function editName(input, which, after) {
     input.onkeydown = (e) => {
@@ -1796,6 +1821,12 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
 
   return {
     boards: load,
+    openAt,
+    async find(query) { await load(); return search(query); },
+    /** Grava o que falta e para de gravar: a tela vai ser recarregada com outros dados. */
+    async finish() { if (current) { stopEditing(); closeThread(); await flush(); } },
+    /** Vai para o Workspace e já pede um quadro com estes posts. */
+    async compose(text, posts) { await enter(); assistant.start(text, posts.slice(0, 20).map((p) => ({ kind: 'post', id: p.id, label: `${p.author?.name ?? t('Post do X')}: ${p.summary || p.text}`.slice(0, 80) }))); },
     newBoard,
     grabWindow,
     keepPlace,

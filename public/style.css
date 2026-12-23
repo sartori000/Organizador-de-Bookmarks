@@ -111,7 +111,13 @@ header { position: sticky; top: 0; z-index: 2; display: grid; grid-template-colu
 #tabs button { position: relative; padding: 8px 14px; border-radius: 99px; font-size: 14px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 #tabs button:hover { color: var(--text); }
 #tabs button[aria-current] { color: var(--text); }
-.left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.left { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 36px; }
+#search::placeholder { text-overflow: ellipsis; }
+/* Escrevendo, o campo cresce por cima das abas: uma pergunta não cabe no tamanho normal. */
+@media (min-width: 901px) {
+  .left .search:focus-within { position: absolute; left: var(--gap); z-index: 1; width: min(520px, 55%); max-width: none; background: #26262b; box-shadow: 10px 0 14px 10px var(--panel); animation: widen .2s var(--ease); }
+}
+@keyframes widen { from { width: 180px; } }
 #notes-filter[aria-pressed=true] { background: #3a3a3d; color: var(--text); }
 .right { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
 .icon { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; color: var(--muted); }
@@ -334,6 +340,68 @@ header { position: sticky; top: 0; z-index: 2; display: grid; grid-template-colu
 #language button, .segments button { padding: 6px 13px; border-radius: 99px; font-size: 13.5px; color: var(--muted); transition: background .2s, color .2s; }
 #language button:hover, .segments button:hover { color: var(--text); }
 #language button[aria-pressed=true], .segments button[aria-pressed=true] { background: var(--text); color: #000; font-weight: 500; }
+
+/* Perguntar aos salvos */
+#ask-row { display: flex; justify-content: center; padding: 2px 0 16px; }
+#ask-ai { max-width: min(620px, 100%); border-color: #4a4460; background: #17151f; }
+#ask-ai:hover { background: #211d2e; }
+#ask-ai svg { color: #b69cff; }
+#ask-ai span { overflow: hidden; text-overflow: ellipsis; }
+#answer { position: relative; max-width: 760px; margin: 0 auto 24px; padding: 18px 20px 16px; border: 1px solid #3a3550; border-radius: 16px; background: #131218; font-size: 15.5px; line-height: 1.6; }
+#answer > :is(p, ul) { margin: 0 34px 10px 0; user-select: text; }
+#answer ul { padding-left: 20px; }
+#answer li + li { margin-top: 5px; }
+#answer .waiting { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--muted); }
+#answer .spinner { position: static; flex: none; width: 18px; height: 18px; margin: 0; }
+#answer .close { position: absolute; top: 10px; right: 10px; }
+#answer .cite { min-width: 20px; height: 20px; margin: 0 1px 0 3px; padding: 0 5px; border-radius: 6px; background: #2c2740; color: #cdbcff; font-size: 12px; font-weight: 600; line-height: 20px; vertical-align: 1px; }
+#answer .cite:hover { background: #cdbcff; color: #000; }
+#answer .answer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+article.pointed { outline: 2px solid #b69cff; outline-offset: 6px; border-radius: 14px; }
+#in-boards { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; max-width: 900px; margin: 0 auto 20px; color: var(--muted); font-size: 14px; }
+#in-boards .chip { max-width: 330px; }
+#in-boards .chip svg { width: 16px; color: #b69cff; }
+#board-search-box { max-width: none; margin-top: 10px; background: var(--bg); }
+#board-found { display: grid; gap: 6px; padding-top: 10px; }
+#board-found button { display: grid; gap: 2px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; font-size: 14px; text-align: left; }
+#board-found button:hover { background: var(--raise); }
+#board-found small, #board-found p { color: var(--muted); font-size: 12.5px; }
+#board-found span { overflow-wrap: anywhere; }
+
+/* O que tem dentro do link do post */
+.gist { display: flex; align-items: flex-start; gap: 7px; margin-top: 5px; color: #a9b4bf; font-size: 13px; line-height: 1.4; text-decoration: none; }
+.gist svg { width: 15px; height: 15px; margin-top: 1.500px; color: #6cb9ff; }
+.gist span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.gist b { color: #6cb9ff; font-weight: 500; }
+.gist:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.refs .gist { display: none; }
+
+/* Fila de estudo, na aba Revisitar */
+.study { display: none; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.rescue .study { display: flex; }
+.study button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; font-weight: 500; }
+.study button:hover { background: var(--raise); }
+.study svg { width: 15px; height: 15px; }
+.study .done svg { color: #5fd38d; }
+#status-menu.many { max-height: min(420px, 60vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#status-menu .head-text { padding: 6px 10px 8px; color: var(--muted); font-size: 13px; }
+#status-menu .tick svg { opacity: 0; color: #5fd38d; }
+#status-menu .tick[aria-pressed=true] svg { opacity: 1; }
+#free-limit { margin: 0 0 12px; padding: 5px 12px; font-size: 13px; }
+
+/* Cópia de segurança */
+.backup { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
+.backup p { margin: 4px 0 12px; font-size: 13.5px; overflow-wrap: anywhere; }
+.backup p.bad { color: #ff9b9b; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.backup-actions .pill { padding: 6px 12px; font-size: 13.5px; }
+.backup-actions .quiet { font-size: 13.5px; }
+#backup-list { list-style: none; max-height: 220px; margin: 12px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#backup-list li { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border-radius: 8px; }
+#backup-list li:hover { background: #ffffff08; }
+#backup-list span { flex: 1; }
+#backup-list small { color: var(--muted); }
+#backup-list button { padding: 5px 12px; border-radius: 99px; color: #6cb9ff; font-size: 13.5px; font-weight: 500; }
 
 /* Créditos */
 .credits > button { padding: 0; font-size: 12.5px; color: var(--muted); opacity: .7; }

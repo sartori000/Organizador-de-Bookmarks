@@ -239,5 +239,13 @@ export function createAsk({ get, el, icon, api, toast, plain, number, prefs, rem
   };
   area.onfocus = () => { if (prefs.noIdeas) { prefs.noIdeas = false; remember(); renderIdeas(); } };
 
-  return { catches, take, glow: (on) => form.classList.toggle('catch', on), sync: renderIdeas, refresh() { offered = ''; renderPicks(); }, leave() { recording?.stop(); } };
+  function start(text, list) {
+    if (working) return toast(t('Espere a IA terminar para juntar mais coisas.'));
+    picks = list;
+    area.value = text;
+    renderPicks();
+    run();
+  }
+
+  return { catches, take, start, glow: (on) => form.classList.toggle('catch', on), sync: renderIdeas, refresh() { offered = ''; renderPicks(); }, leave() { recording?.stop(); } };
 }

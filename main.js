@@ -20,6 +20,7 @@ else {
   const outside = (url) => { if (/^https?:/.test(url)) shell.openExternal(url); };
 
   desk.open = (file, openable) => { if (openable) shell.openPath(file); else shell.showItemInFolder(file); };
+  desk.pickFolder = async () => (await dialog.showOpenDialog(win, { title: text('Onde guardar a cópia de segurança'), properties: ['openDirectory', 'createDirectory'] })).filePaths[0] ?? null;
   desk.thumbnail = async (file) => (await nativeImage.createThumbnailFromPath(file, { width: 640, height: 640 })).toPNG();
 
   app.on('second-instance', show);

@@ -39,6 +39,7 @@ let placed = 0;        // quantas já estão na grade
 let columns = [];
 let cards = new Map(); // chave da entrada -> cartão
 const similar = { text: '', ids: [] }; // resultado da busca por assunto
+const answer = { query: '', text: '', ids: [], waiting: false }; // a última pergunta respondida pela IA
 
 const plain = (s) => (s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const number = (n) => n.toLocaleString(locale());
@@ -253,12 +254,15 @@ function renderStatus() {
   if (status.step === 'grouping') parts.push(status.pending ? t('Conferindo as seções novas, faltam {n}', { n: number(status.pending) }) : t('Procurando assuntos em comum…'));
   if (status.xError) parts.push(t(status.xError));
   if (status.geminiError) parts.push(t(status.geminiError));
+  if (state.backupError) parts.push(t(state.backupError));
+  if (!parts.length && status.links) parts.push(t('Lendo o que tem nos links dos seus salvos, faltam {n}', { n: number(status.links) }));
   if (!parts.length && status.indexing) parts.push(t('Seus salvos já estão todos aqui. A busca por assunto ainda vai estudar {n} deles', { n: number(status.indexing) }));
   if (!parts.length && state.lastSync) {
     const cost = state.costThisMonth.toLocaleString(locale(), { style: 'currency', currency: 'USD' });
     parts.push(t('Última busca: {date}. Gasto estimado no X este mês: {cost}', { date: new Date(state.lastSync).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' }), cost }));
   }
   $('status').textContent = parts.join(' ');
+  $('free-limit').hidden = !state.monthFull || !state.connected || !status.xError;
   $('account').textContent = state.connected ? `@${state.username}` : t('X não conectado');
   $('refresh').disabled = status.step === 'reading' || !state.connected;
   $('refresh').classList.toggle('busy', status.step !== 'idle');
@@ -276,6 +280,7 @@ $('tabs').append(el('span', { className: 'thumb' }), ...TABS.map(([id, label]) =
     if (id === 'refs' && ui.tab === 'refs') { ui.refSeed = Math.random(); localStorage.setItem('refSeed', ui.refSeed); } // já estava nela: embaralha
     ui.tab = id;
     ui.folder = null;
+    if (answer.query && answer.query === $('search').value.trim()) $('search').value = ''; // a resposta era sobre todos os salvos: a aba começa limpa
     if (id === 'discover') ui.seed = Math.random();
     if (['rescue', 'refs', 'folders'].includes(id)) Object.assign(ui, { section: 'all', author: null, status: null });
     changed();
@@ -343,7 +348,7 @@ function filterPosts() {
     return true;
   });
   const found = !words.length ? base : base.filter((p) => {
-    const text = plain([p.text, p.summary, p.author?.name, p.author?.handle, ...p.sections.map((s) => names.get(s)), ...p.links.flatMap((l) => [l.title, l.url]), ...(p.notes ?? []).map((n) => n.text)].join(' ')); // inclui o que está escrito nos post-its
+    const text = plain([p.text, p.summary, p.author?.name, p.author?.handle, ...p.sections.map((s) => names.get(s)), ...p.links.flatMap((l) => [l.title, l.url, l.gist]), ...(p.notes ?? []).map((n) => n.text)].join(' ')); // inclui o que está escrito nos post-its
     return words.every((w) => text.includes(w));
   });
   if (folder) found.sort((a, b) => ui.folder.posts.indexOf(a.id) - ui.folder.posts.indexOf(b.id));
@@ -355,6 +360,11 @@ function filterPosts() {
     const has = new Set(found.map((p) => p.id));
     const byId = new Map(base.map((p) => [p.id, p]));
     for (const id of similar.ids) if (byId.has(id) && !has.has(id)) found.push(byId.get(id));
+  }
+  // Os posts que a IA usou na resposta vêm primeiro, na ordem em que ela os citou.
+  if (answered()) {
+    const byId = new Map(state.posts.map((p) => [p.id, p])), first = answer.ids.map((id) => byId.get(id)).filter(Boolean), used = new Set(answer.ids);
+    return { found: [...first, ...found.filter((p) => !used.has(p.id))], exact };
   }
   return { found, exact };
 }
@@ -380,18 +390,22 @@ function buildList() {
 function renderCaption(total, exact) {
   const query = $('search').value.trim();
   let text = '';
-  if (query && total) {
+  renderAsk(query);
+  if (answered() && answer.ids.length) text = total > answer.ids.length ? t('Primeiro os salvos da resposta, depois outros parecidos.') : '';
+  else if (query && total) {
     const more = total - exact;
     text = [exact && t('{n} com essas palavras', { n: number(exact) }), more && t('{n} parecidos pelo assunto', { n: number(more) })].filter(Boolean).join(t(' e '));
-  } else if (ui.tab === 'rescue' && total) text = t('Salvos antigos para rever. Na segunda-feira chegam outros.');
+  } else if (ui.tab === 'rescue' && total) text = state.study.length ? t('Para estudar nesta semana. Na segunda-feira chegam outros.') : t('Salvos antigos para rever. Na segunda-feira chegam outros.');
   else if (ui.tab === 'refs' && total) text = t('{n} referências visuais. Clique na imagem embaixo de um post para tirar daqui ou colocar.', { n: number(total) });
   else if (inFolders() && !query && visibleFolders().length) text = t('Salvos que falam da mesma coisa, juntos em pastas com um resumo do que tem dentro.');
   $('caption').firstElementChild.textContent = text;
   const refs = ui.tab === 'refs';
   $('media-filter').hidden = !refs;
   for (const b of $('media-filter').children) b.setAttribute('aria-pressed', b.dataset.media === ui.media);
-  $('caption').hidden = !text && !refs;
-  $('another-rescue').hidden = ui.tab !== 'rescue' || Boolean(query);
+  const rescue = ui.tab === 'rescue' && !query;
+  $('caption').hidden = !text && !refs && !rescue;
+  $('another-rescue').hidden = $('study').hidden = !rescue;
+  $('study').lastElementChild.textContent = state.study.length ? t('Estudando: {names}', { names: state.sections.filter((s) => state.study.includes(s.id)).map((s) => s.name).join(', ') }) : t('Escolher o que estou estudando');
   const { folder } = ui;
   $('folder-head').hidden = !folder;
   if (folder) {
@@ -544,6 +558,7 @@ function renderGrid(keepUntil = 0) {
   $('empty').textContent = !state.posts.length ? t('Seus salvos vão aparecer aqui depois que você conectar o X.')
     : ui.notes ? t('Nenhum post com post-it aqui. Arraste um da caixinha no canto até um post.')
     : ui.tab === 'favorites' ? t('Nenhum favorito aqui ainda. Marque a estrela embaixo de um post.')
+    : ui.tab === 'rescue' ? t('Você viu tudo desta semana. Clique em Atualizar se quiser mais.')
     : ui.tab === 'refs' ? t('Nenhuma referência com esses filtros.')
     : ui.status ? t('Nada marcado aqui ainda. Use o botão de status embaixo de um post.')
     : t('Nenhum post encontrado com esses filtros.');
@@ -630,7 +645,11 @@ function createItem(post, many) {
   Object.assign(open, { target: '_blank', rel: 'noopener noreferrer', href: `https://x.com/${post.author?.handle ?? 'i'}/status/${post.id}` });
   const remove = tool('close', t('Tirar dos salvos'));
   const grip = el('span', { className: 'grip', title: t('Segure e arraste até uma seção') }, icon('grip'));
-  const under = el('div', { className: 'under' }, title, el('div', { className: 'row' }, grip, tags, el('div', { className: 'tools' }, star, reference, status, move, pin, open, remove)));
+  const gists = el('div');
+  const mark = (name, label, className, onclick) => el('button', { className, onclick }, icon(name), el('span', { textContent: label }));
+  const study = el('div', { className: 'study' }, mark('check', t('Testei'), 'done', () => studied(post.id, 'done')), mark('close', t('Não serve'), 'no', () => studied(post.id, 'no')),
+    mark('board', t('Pôr no quadro'), 'take', (e) => (host ? host.place(post) : openBoardMenu(e.currentTarget, post))));
+  const under = el('div', { className: 'under' }, title, gists, el('div', { className: 'row' }, grip, tags, el('div', { className: 'tools' }, star, reference, status, move, pin, open, remove)), study);
 
   const node = el('div', { className: 'item' });
   const bar = many && el('button', { className: 'bar' }, el('b', { textContent: post.author?.name ?? 'Post' }), el('span', { textContent: post.text.replace(/\s+/g, ' ').trim() || t('(sem texto)') }));
@@ -641,6 +660,8 @@ function createItem(post, many) {
   const paint = (p) => {
     title.textContent = p.summary;
     title.title = p.summary;
+    gists.replaceChildren(...p.links.filter((l) => l.gist).slice(0, 2).map((l) => el('a', { className: 'gist', href: l.url, target: '_blank', rel: 'noopener noreferrer', title: `${l.title}\n${l.gist}`.trim() },
+      icon('link'), el('span', {}, el('b', { textContent: new URL(l.url).hostname.replace(/^www\./, '') }), ` ${l.gist}`))));
     const names = state.sections.filter((s) => p.sections.includes(s.id)).map((s) => s.name).join(', ') || (p.organized ? t('Sem seção') : t('Ainda não organizado'));
     tags.textContent = names;
     tags.title = names;
@@ -976,8 +997,9 @@ async function openBoardMenu(button, p) {
     el('button', { className: 'more', onclick: send(async () => { const name = await ask(t('Nome do novo quadro'), t('Quadro {n}', { n: boards.length + 1 })); return name && workspace.newBoard(name); }) }, icon('plus'), el('span', { textContent: t('+ Novo quadro').replace('+ ', '') })));
   showMenu(button);
 }
-function showMenu(button) {
+function showMenu(button, many = false) {
   const menu = $('status-menu');
+  menu.classList.toggle('many', many);
   menu.showPopover();
   const at = button.getBoundingClientRect();
   const fits = at.bottom + 8 + menu.offsetHeight < innerHeight;
@@ -985,6 +1007,130 @@ function showMenu(button) {
   menu.style.top = `${fits ? at.bottom + 6 : at.top - menu.offsetHeight - 6}px`;
 }
 addEventListener('scroll', () => $('status-menu').matches(':popover-open') && $('status-menu').hidePopover(), { passive: true });
+
+// ---------- fila de estudo ----------
+$('study').onclick = () => {
+  $('status-menu').replaceChildren(el('p', { className: 'head-text', textContent: t('O que você está estudando?') }), ...state.sections.map((s) => {
+    const option = el('button', { className: 'tick', onclick: () => {
+      const on = option.getAttribute('aria-pressed') !== 'true';
+      option.setAttribute('aria-pressed', on);
+      act('/api/study', { ids: on ? [...state.study, s.id] : state.study.filter((id) => id !== s.id) });
+    } }, icon('check'), el('span', { textContent: s.name }));
+    option.setAttribute('aria-pressed', state.study.includes(s.id));
+    return option;
+  }));
+  showMenu($('study'), true);
+};
+async function studied(id, result) {
+  const before = state.posts.find((p) => p.id === id)?.status ?? null;
+  if (!await act('/api/study/mark', { id, result })) return;
+  toast(t(result === 'done' ? 'Marcado como testado.' : 'Certo, esse não aparece mais aqui.'), t('Desfazer'), () => act('/api/study/mark', { id, result: null, status: before }), 6500);
+}
+
+// ---------- perguntar aos salvos ----------
+const answered = () => Boolean(answer.query) && !answer.waiting && answer.query === $('search').value.trim();
+function renderAsk(query) {
+  const mine = answer.query === query && Boolean(query);
+  $('ask-row').hidden = query.length < 3 || mine || !state.hasGemini;
+  $('ask-ai').lastElementChild.textContent = t('Perguntar à IA: {name}', { name: query });
+  $('answer').hidden = !mine;
+}
+/** O texto da IA com as listas e os números que levam até o post. Nada vira HTML. */
+function answerNodes(text) {
+  const inline = (line) => line.split(/(\[\d+\])/).filter(Boolean).map((part) => {
+    const n = /^\[(\d+)\]$/.exec(part)?.[1];
+    if (!n) return part.replace(/\*\*/g, '');
+    const cite = el('button', { className: 'cite', textContent: n, title: t('Ver o post'), onclick: () => point(answer.ids[n - 1]) });
+    cite.setAttribute('aria-label', t('Ver o post {n}', { n }));
+    return cite;
+  });
+  const out = [];
+  for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const item = /^(?:[-*•]|\d+[.)])\s+(.*)/.exec(line)?.[1];
+    if (!item) out.push(el('p', {}, ...inline(line)));
+    else { if (out.at(-1)?.tagName !== 'UL') out.push(el('ul')); out.at(-1).append(el('li', {}, ...inline(item))); }
+  }
+  return out;
+}
+function point(id) {
+  const card = $('grid').querySelector(`.embed[data-id="${id}"]`)?.closest('article');
+  if (!card) return;
+  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  for (const old of document.querySelectorAll('.pointed')) old.classList.remove('pointed');
+  card.classList.add('pointed');
+  setTimeout(() => card.classList.remove('pointed'), 2600);
+}
+async function askSaved() {
+  const query = $('search').value.trim();
+  if (query.length < 3 || !state.hasGemini || (answer.query === query)) return;
+  clearTimeout(searchTimer);
+  Object.assign(answer, { query, text: '', ids: [], waiting: true });
+  $('answer').replaceChildren(el('p', { className: 'waiting' }, el('i', { className: 'spinner' }), el('span', { textContent: t('Lendo os seus salvos…') })));
+  // A pergunta é sobre todos os salvos, e não só sobre o filtro que estava ligado.
+  Object.assign(ui, { tab: 'recent', section: 'all', author: null, status: null, folder: null, notes: false });
+  $('notes-filter').setAttribute('aria-pressed', false);
+  changed();
+  let result;
+  try { result = await api('/api/ask', { text: query }); } catch (err) {
+    if (answer.query === query) { Object.assign(answer, { query: '', waiting: false }); renderAsk($('search').value.trim()); }
+    return toast(err.message, undefined, undefined, 8000);
+  }
+  if (answer.query !== query) return; // já perguntou outra coisa
+  Object.assign(answer, { ...result, waiting: false });
+  const close = el('button', { className: 'icon close', title: t('Fechar') , onclick: () => { answer.query = ''; $('search').value = ''; changed(); } }, icon('close'));
+  close.setAttribute('aria-label', t('Fechar'));
+  const board = el('button', { className: 'pill', onclick: () => workspace.compose(query, answer.ids.map((id) => state.posts.find((p) => p.id === id)).filter(Boolean)).catch((err) => toast(err.message)) }, icon('board'), el('span', { textContent: t('Montar um quadro com isso') }));
+  $('answer').replaceChildren(...answerNodes(result.text || t('Não achei nada sobre isso nos seus salvos.')), close, ...(result.ids.length && !host ? [el('div', { className: 'answer-actions' }, board)] : []));
+  if ($('search').value.trim() === query) show();
+}
+$('ask-ai').onclick = askSaved;
+$('search').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) askSaved(); };
+
+/** O que está escrito nos quadros também aparece na busca, em cima dos posts. */
+let boardTurn = 0;
+async function renderInBoards() {
+  const mine = ++boardTurn, query = $('search').value.trim();
+  const hits = query.length < 3 || host ? [] : await workspace.find(query).catch(() => []);
+  if (mine !== boardTurn) return;
+  $('in-boards').hidden = !hits.length;
+  $('in-boards').replaceChildren(el('span', { textContent: t('Nos seus quadros:') }), ...hits.slice(0, 6).map((hit) =>
+    el('button', { className: 'chip', title: hit.name, onclick: () => workspace.openAt(hit.board, hit.item).catch((err) => toast(err.message)) }, icon('board'), el('span', { textContent: hit.text || hit.name }))));
+}
+
+// ---------- cópia de segurança ----------
+let copies = null;
+async function backupDo(path, body = {}) {
+  const buttons = $('backup').querySelectorAll('button');
+  for (const b of buttons) b.disabled = true;
+  try { copies = await api(path, body); renderBackup(); return true; } catch (err) { toast(err.message); return false; } finally { for (const b of buttons) b.disabled = false; }
+}
+function renderBackup() {
+  const { folder, error, at, canPick, copies: list } = copies;
+  const when = (n) => new Date(n).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
+  const last = at ?? list.find((c) => !c.before)?.at;
+  $('backup-text').classList.toggle('bad', Boolean(error));
+  $('backup-text').textContent = [error ? t(error) : folder ? t('Seus salvos, anotações e quadros são copiados sozinhos para {folder}. As chaves nunca vão junto.', { folder })
+    : t('Seus salvos, anotações e quadros são copiados sozinhos, mas só neste computador. Escolha uma pasta do Google Drive, do OneDrive ou de um HD externo para não perder nada se ele quebrar.'), last && t('Última cópia: {date}.', { date: when(last) })].filter(Boolean).join(' ');
+  $('backup-folder').hidden = !canPick;
+  $('backup-folder').textContent = folder ? t('Trocar a pasta') : t('Escolher uma pasta');
+  $('backup-back').hidden = !list.length;
+  $('backup-list').replaceChildren(...list.map((c) => el('li', {}, el('span', { textContent: when(c.at) }), ...(c.before ? [el('small', { textContent: t('antes de voltar') })] : []),
+    el('button', { type: 'button', textContent: t('Voltar'), onclick: async () => {
+      if (!await ask(t('Voltar tudo para como estava em {date}? O que há agora é guardado antes, e dá para desistir.', { date: when(c.at) }), null)) return;
+      try { await workspace.finish(); await api('/api/backup/restore', { name: c.name }); location.reload(); } catch (err) { toast(err.message); }
+    } }))));
+}
+$('backup-folder').onclick = () => backupDo('/api/backup/folder');
+$('backup-now').onclick = async () => { if (await backupDo('/api/backup/now') && !copies.error) toast(t('Cópia feita.')); };
+$('backup-back').onclick = () => {
+  const open = $('backup-list').hidden;
+  $('backup-list').hidden = !open;
+  $('backup-back').setAttribute('aria-expanded', open);
+  if (open) $('backup-list').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+};
+$('free-limit').onclick = async () => {
+  if (await ask(t('Liberar mais leituras no X até o fim do mês? Cada post novo custa uns US$ 0,001, e o app para em US$ 3 no mês.'), null)) act('/api/limit/free', {});
+};
 
 // ---------- configurar seções e status ----------
 const MANAGE = {
@@ -1159,7 +1305,8 @@ let similarTimer;
 $('search').oninput = () => {
   clearTimeout(searchTimer);
   clearTimeout(similarTimer);
-  searchTimer = setTimeout(changed, 200);
+  if (answer.query && answer.query !== $('search').value.trim()) answer.query = '';
+  searchTimer = setTimeout(() => { changed(); renderInBoards(); }, 200);
   const text = $('search').value.trim();
   $('search').parentElement.classList.toggle('busy', text.length >= 4);
   if (text.length < 4) return;
@@ -1235,6 +1382,7 @@ function showPane(name) {
     $(`${pane}-pane`).hidden = pane !== name;
   }
   if (name === 'history') renderVersions();
+  else backupDo('/api/backup/list');
   $('setup').scrollTop = 0;
 }
 for (const pane of ['settings', 'history']) $(`tab-${pane}`).onclick = () => {
@@ -1331,5 +1479,5 @@ if (state && !host) {
   if (before !== state.version) toast(t('Bookmarks atualizado para a versão {n}', { n: state.version }), t('Ver o que mudou'), () => { showPane('history'); $('setup').showModal(); }, 15_000);
 }
 if (state && !host && localStorage.getItem('mode') === 'workspace') await setMode('workspace');
-if (state && !host && (!state.connected || !state.hasGemini)) $('setup').showModal();
+if (state && !host && (!state.connected || !state.hasGemini)) { showPane('settings'); $('setup').showModal(); }
 poll();

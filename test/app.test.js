@@ -70,6 +70,8 @@ const base = `http://127.0.0.1:${fake.address().port}`;
 Object.assign(process.env, { X_API_BASE: base, GEMINI_API_BASE: base, OEMBED_URL: `${base}/oembed`, GEMINI_TIMEOUT: '500', UNDO_TIME: '60', INDEX_PAUSE: '5' });
 test.after(() => { fake.closeAllConnections(); fake.close(); });
 
+const { web } = await import('../lib/links.js');
+web.isPublic = async () => false; // nenhum teste sai para a internet
 const { Store } = await import('../lib/store.js');
 const { XClient, toPost } = await import('../lib/x.js');
 const { Worker } = await import('../lib/worker.js');

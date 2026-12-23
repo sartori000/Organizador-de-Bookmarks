@@ -14,7 +14,10 @@ import { Files } from './lib/files.js';
 import { findSources, planBoard } from './lib/assistant.js';
 import { searchWeb } from './lib/research.js';
 import { startVoice, hearVoice, stopVoice } from './lib/voice.js';
+import { answerFrom } from './lib/answer.js';
+import { Backup } from './lib/backup.js';
 import { translate } from './public/i18n.js';
+import { plain, words } from './public/find.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(await fs.readFile(path.join(ROOT, 'package.json'), 'utf8'));
@@ -26,7 +29,9 @@ const store = new Store(DATA);
 const boards = new Boards(DATA);
 const files = new Files(DATA);
 files.tidy([...boards.list, ...boards.removed]);
-export const desk = { thumbnail: null, open: null }; // o que só a janela do aplicativo sabe fazer, preenchido pelo main.js
+const backup = new Backup(store, boards, files);
+const copyNow = () => backup.run().catch((err) => { backup.error = 'Não consegui gravar a cópia de segurança.'; console.error(err); });
+export const desk = { thumbnail: null, open: null, pickFolder: null }; // o que só a janela do aplicativo sabe fazer, preenchido pelo main.js
 const DESKTOP = Boolean(process.env.SALVOS_DESKTOP); // rodando dentro da janela do aplicativo
 export const events = new EventEmitter();
 export const check = { status: null }; // o botão "Buscar atualizações": checking, latest, found ou offline
@@ -50,6 +55,7 @@ const FILES = {
   '/plan.js': ['plan.js', 'text/javascript'],
   '/charts.js': ['charts.js', 'text/javascript'],
   '/mic.js': ['mic.js', 'text/javascript'],
+  '/find.js': ['find.js', 'text/javascript'],
   '/lines.js': ['lines.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
   '/geist.woff2': ['geist.woff2', 'font/woff2'],
@@ -73,11 +79,23 @@ const publicState = (knownRev) => ({
   desktop: DESKTOP,
   check: check.status,
   statuses: store.db.statuses,
+  study: store.db.study ?? [],
+  monthFull: x.full,
+  backupError: backup.error,
   folders: store.db.folders.map((f) => ({ ...f, title: store.tr(f.title, f.lang), synopsis: store.tr(f.synopsis, f.lang) })),
   posts: knownRev === store.rev ? undefined : store.posts().filter((p) => !p.removing).sort((a, b) => b.order - a.order)
-    .map((p) => ({ ...p, summary: store.tr(p.summary, p.lang), waiting: store.waiting(p.summary, p.lang) || undefined })),
+    .map((p) => ({ ...p, links: p.links.map((l) => { const page = store.page(l.url); return page?.gist || page?.title ? { ...l, title: l.title || page.title, gist: page.gist ? store.tr(page.gist, page.lang) : '' } : l; }), summary: store.tr(p.summary, p.lang), waiting: store.waiting(p.summary, p.lang) || undefined })),
   status: worker.status(),
 });
+
+/** Posts cujo link tem, dentro da página, todas as palavras procuradas. */
+function findInPages(text) {
+  const wanted = words(text);
+  if (!wanted.length || String(text).trim().length < 4) return { inside: [] };
+  const pages = new Map(Object.entries(store.pages).filter(([, p]) => !p.failed).map(([url, p]) => [url, plain([p.title, p.description, p.gist, p.text].join(' '))]));
+  return { inside: store.posts().filter((p) => p.links.some((l) => { const page = pages.get(l.url); return page && wanted.every((w) => page.includes(w)); })).sort((a, b) => b.order - a.order).slice(0, 30).map((p) => p.id) };
+}
+const listCopies = async () => ({ ...backup.status(), canPick: Boolean(desk.pickFolder), copies: (await backup.list()).map(({ name, at, before, where }) => ({ name, at, before, where })) });
 
 const actions = {
   '/api/config': (b) => {
@@ -90,7 +108,27 @@ const actions = {
   '/api/lang': (b) => { store.setLang(b.lang); start(); },
   '/api/translate': (b) => { worker.translateFirst(b.ids); start(); return {}; },
   '/api/sync': (b) => { start({ force: b.force === true }); },
-  '/api/search': async (b) => ({ ids: (await searchPosts(store, b.text)).map((r) => r.id) }),
+  '/api/search': async (b) => {
+    const { inside } = findInPages(b.text);
+    const ids = (await searchPosts(store, b.text)).map((r) => r.id);
+    return { ids: [...new Set([...inside, ...ids])], inside };
+  },
+  '/api/ask': (b) => answerFrom(store, boards, b),
+  '/api/limit/free': () => { store.liftLimit(); start({ force: true }); },
+  '/api/study': (b) => { store.setStudy(b.ids); store.save(); },
+  '/api/study/mark': (b) => { store.studied(b.id, b.result, b.status); store.save(); },
+  '/api/backup/list': listCopies,
+  '/api/backup/now': async () => { backup.last.clear(); await copyNow(); return listCopies(); },
+  '/api/backup/folder': async (b) => {
+    if (b.none) { delete store.config.backupFolder; backup.error = null; store.saveConfig(); return listCopies(); }
+    const folder = await desk.pickFolder?.(); // a pasta vem sempre da janela do Windows, nunca do pedido
+    if (!folder) return listCopies();
+    store.config.backupFolder = folder;
+    store.saveConfig();
+    await copyNow();
+    return listCopies();
+  },
+  '/api/backup/restore': async (b) => { await backup.restore(String(b.name)); return {}; },
   '/api/refresh-details': () => { start({ details: true }); },
   '/api/posts/remove': (b) => { worker.remove(b.id); },
   '/api/posts/undo-remove': (b) => { worker.undoRemove(b.id); },
@@ -238,4 +276,6 @@ server.listen(PORT, '127.0.0.1', () => {
   events.emit('ready');
   start();
   setInterval(start, 30 * 60_000);
+  setTimeout(copyNow, 20_000); // logo ao abrir, guarda como tudo ficou da última vez
+  setInterval(copyNow, 30 * 60_000);
 });

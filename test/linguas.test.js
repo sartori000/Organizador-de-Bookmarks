@@ -16,7 +16,7 @@ test('todo texto tem inglês e espanhol, com os mesmos valores dentro', () => {
 });
 
 test('todo texto usado na tela está na lista', () => {
-  for (const f of ['public/app.js', 'public/workspace.js', 'public/embeds.js', 'server.js', 'main.js'])
+  for (const f of ['public/app.js', 'public/workspace.js', 'public/ask.js', 'public/embeds.js', 'server.js', 'main.js'])
     for (const [, key] of read(f).matchAll(/\b(?:t|text)\((?:[^'()]*\? )?'([^']+)'/g)) assert.ok(known.has(key), f + ': ' + key);
   // No quadro, muitos nomes de botões ficam em listas ou entram por uma função que traduz.
   const board = read('public/workspace.js');
@@ -31,7 +31,7 @@ test('todo texto usado na tela está na lista', () => {
 });
 
 test('todo erro mostrado para a pessoa tem tradução', () => {
-  for (const f of ['lib/store.js', 'lib/boards.js', 'lib/x.js', 'lib/gemini.js', 'lib/worker.js', 'server.js'])
+  for (const f of ['public/ask.js', 'lib/store.js', 'lib/boards.js', 'lib/files.js', 'lib/voice.js', 'lib/assistant.js', 'lib/x.js', 'lib/gemini.js', 'lib/worker.js', 'server.js'])
     for (const [, , message] of read(f).matchAll(/Error\((['`])(.+?)\1/g)) {
       const real = message.replace(/\$\{[^}]*status\}/, '500').replace(/\$\{.*\}/, 'detalhe');
       assert.notEqual(translate('en', real), real, f + ': ' + message);

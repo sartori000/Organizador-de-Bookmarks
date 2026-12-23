@@ -10,6 +10,9 @@ import { XClient } from './lib/x.js';
 import { Worker } from './lib/worker.js';
 import { searchPosts } from './lib/gemini.js';
 import { Boards } from './lib/boards.js';
+import { Files } from './lib/files.js';
+import { findSources, planBoard } from './lib/assistant.js';
+import { startVoice, hearVoice, stopVoice } from './lib/voice.js';
 import { translate } from './public/i18n.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -20,6 +23,9 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 const DATA = process.env.DATA_DIR ?? path.join(os.homedir(), '.salvos');
 const store = new Store(DATA);
 const boards = new Boards(DATA);
+const files = new Files(DATA);
+files.tidy([...boards.list, ...boards.removed]);
+export const desk = { thumbnail: null, open: null }; // o que só a janela do aplicativo sabe fazer, preenchido pelo main.js
 const DESKTOP = Boolean(process.env.SALVOS_DESKTOP); // rodando dentro da janela do aplicativo
 export const events = new EventEmitter();
 export const check = { status: null }; // o botão "Buscar atualizações": checking, latest, found ou offline
@@ -39,6 +45,9 @@ const FILES = {
   '/embeds.js': ['embeds.js', 'text/javascript'],
   '/motion.js': ['motion.js', 'text/javascript'],
   '/workspace.js': ['workspace.js', 'text/javascript'],
+  '/ask.js': ['ask.js', 'text/javascript'],
+  '/plan.js': ['plan.js', 'text/javascript'],
+  '/mic.js': ['mic.js', 'text/javascript'],
   '/lines.js': ['lines.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
   '/geist.woff2': ['geist.woff2', 'font/woff2'],
@@ -107,6 +116,18 @@ const actions = {
   '/api/boards/remove': (b) => { boards.remove(b.id); return {}; },
   '/api/boards/restore': (b) => ({ board: boards.restore(b.id) }),
   '/api/boards/change': (b) => { boards.change(b.id, b.set, b.remove); return {}; },
+  '/api/assistant/find': (b) => findSources(store, b),
+  '/api/assistant/build': (b) => planBoard(store, b),
+  '/api/voice/start': () => startVoice(store),
+  '/api/voice/audio': (b) => hearVoice(b),
+  '/api/voice/stop': (b) => stopVoice(b),
+  '/api/files/open': (b) => {
+    const found = files.find(String(b.file));
+    if (!found) throw new Error('Não achei a cópia deste arquivo.');
+    if (desk.open) desk.open(found.file, found.openable);
+    else spawn('explorer', ['/select,', found.file], { stdio: 'ignore' }).on('error', () => {});
+    return {};
+  },
   '/api/posts/favorite': (b) => { store.setFavorite(b.id, b.favorite); store.save(); },
   '/api/posts/sections': (b) => { store.setPostSections(b.id, b.sections); store.save(); },
 };
@@ -147,9 +168,12 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST') {
       if (req.headers.origin !== ORIGIN) return json(res, 403, { error: 'Origem não permitida.' });
+      if (url.pathname === '/api/files/add') {
+        try { return json(res, 200, await files.add(req, url.searchParams.get('name') ?? '')); } catch (err) { return json(res, 400, { error: err.message }); }
+      }
       if (!Object.hasOwn(actions, url.pathname)) return json(res, 404, { error: 'Não encontrado.' });
       try {
-        const result = await actions[url.pathname](await readJson(req, url.pathname === '/api/boards/change' ? 20_000_000 : undefined));
+        const result = await actions[url.pathname](await readJson(req, url.pathname === '/api/boards/change' ? 20_000_000 : url.pathname === '/api/voice/audio' ? 2_000_000 : undefined));
         return json(res, 200, result ?? publicState());
       } catch (err) {
         return json(res, 400, { error: err.message });
@@ -157,6 +181,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/state') return json(res, 200, publicState(Number(url.searchParams.get('rev'))));
     if (url.pathname === '/api/boards') return json(res, 200, { boards: boards.list });
+    if (url.pathname.startsWith('/files/')) {
+      const [, , id, part] = url.pathname.split('/');
+      if (!part) return files.serve(id, req, res);
+      const found = part === 'capa' && desk.thumbnail && files.find(id);
+      const image = found && await desk.thumbnail(found.file).catch(() => null);
+      if (!image) return send(res, 404, 'text/plain', '');
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' });
+      return res.end(image);
+    }
     if (url.pathname === '/login') {
       res.writeHead(302, { location: store.config.xClientId ? x.loginUrl() : '/' });
       return res.end();

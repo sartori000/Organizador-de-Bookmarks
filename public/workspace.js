@@ -1,12 +1,16 @@
 // Workspace: quadros infinitos com os salvos, notas, textos, formas, setas, caneta, molduras, adesivos e comentários.
 import { t, locale } from '/i18n.js';
 import { createEmbeds } from '/embeds.js';
+import { createAsk } from '/ask.js';
+import { COLUMN, arrange } from '/plan.js';
 import { SIDES, SHAPES, anchor, connect, route, head, shapePath, strokePath } from '/lines.js';
 
 const TWEET = 400;       // largura em que o tweet é desenhado; o tamanho no quadro é zoom em cima disso
 const LIVE_TWEETS = 30;  // tweets de verdade ao mesmo tempo; os mais longe do centro mostram a cópia em texto
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
+const FILE_WIDTH = 300;  // cartão de PDF e outros arquivos
+const FOOT = 80;         // embaixo fica a barra da IA
 const GRID = 24;
 const FAR_ZOOM = 0.2;    // daqui para longe não dá para ler: não carrega tweets novos
 const NOTE_COLORS = ['#ffe45c', '#ffa94d', '#ff7eb6', '#8be07b', '#7cc7ff', '#c3a6ff', '#ff8073', '#5fdcc9', '#f3f1ea', '#b9bec7'];
@@ -31,10 +35,11 @@ export const TOOLS = [
   { id: 'frame', key: 'F', icon: 'frame', label: 'Moldura' },
   { id: 'sticker', key: 'A', icon: 'smile', label: 'Adesivos' },
   { id: 'comment', key: 'C', icon: 'comment', label: 'Comentário' },
+  { id: 'file', key: 'I', icon: 'clip', label: 'Imagem, PDF ou outro arquivo' },
 ];
 const DRAWING = ['pen', 'marker', 'eraser'];
 const TYPED = ['note', 'text', 'shape', 'line', 'frame'];     // onde dá para escrever
-const PROPORTIONAL = ['note', 'tweet', 'sticker', 'draw', 'text']; // só crescem por igual
+const PROPORTIONAL = ['note', 'tweet', 'sticker', 'draw', 'text', 'file']; // só crescem por igual
 const ORDER = { frame: 0, comment: 3 };                        // molduras embaixo de tudo, comentários em cima
 
 const DEFAULTS = {
@@ -194,7 +199,21 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     draw: (node) => node.append(s('svg', {}, s('path', { class: 'grab' }), s('path', { class: 'ink' }))),
     line: (node) => node.append(s('svg', {}, s('path', { class: 'grab' }), s('path', { class: 'ink' }), s('path', { class: 'head' }), s('path', { class: 'head' })), writable('label')),
     comment: (node) => node.append(icon('comment'), el('b')),
+    file(node, item) {
+      const src = `/files/${item.file}`;
+      node.dataset.kind = item.kind;
+      const gone = () => node.replaceChildren(el('p', { className: 'lost', textContent: t('Não achei a cópia deste arquivo.') }));
+      if (item.kind === 'image') return node.append(el('img', { src, alt: item.name, draggable: false, decoding: 'async', onerror: gone }));
+      if (item.kind === 'video') return node.append(el('video', { src, preload: 'metadata', playsInline: true, onerror: gone }), el('div', { className: 'shield' }, el('i', { className: 'play' })));
+      const ext = (/\.(\w+)$/.exec(item.name)?.[1] ?? '').toUpperCase();
+      // A capa é a mesma que o Windows mostra na pasta. Sem ela, o PDF mostra a primeira página, e os outros só o tipo.
+      const firstPage = () => (item.kind === 'pdf' && navigator.pdfViewerEnabled ? [el('iframe', { src: `${src}#toolbar=0&navpanes=0&view=FitH`, title: item.name, loading: 'lazy', tabIndex: -1 })] : []);
+      const cover = el('div', { className: 'cover' }, el('b', { textContent: ext || t('Arquivo') }));
+      cover.append(el('img', { src: `${src}/capa`, alt: '', draggable: false, onerror() { this.replaceWith(...firstPage()); } }));
+      node.append(cover, el('div', { className: 'about' }, el('b', { textContent: item.name }), el('small', { textContent: sizeOf(item.size) })), el('div', { className: 'shield' }));
+    },
   };
+  const sizeOf = (bytes) => (bytes < 1e6 ? `${number(Math.max(1, Math.round(bytes / 1e3)))} KB` : `${number(Math.round(bytes / 1e5) / 10)} MB`);
   function write(node, item) {
     const text = node.querySelector('.txt');
     if (!text.isContentEditable && text.textContent !== (item.text ?? '')) text.textContent = item.text ?? '';
@@ -224,6 +243,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
       text.style.textAlign = item.align ?? 'center';
       fitNote(text, item);
     },
+    file(node, item) { node.style.setProperty('--k', item.w / FILE_WIDTH); },
     text(node, item) {
       const text = write(node, item);
       Object.assign(text.style, { fontSize: `${item.size}px`, color: item.color, fontWeight: item.bold ? 700 : 500, textAlign: item.align, width: item.free ? 'max-content' : `${item.w}px`, whiteSpace: item.free ? 'pre' : 'pre-wrap' });
@@ -238,6 +258,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
       for (const [k, v] of Object.entries({ d: shapePath(item.kind, item.w, item.h), fill: item.fill, stroke: item.thick ? item.stroke : 'none', 'stroke-width': item.thick, 'stroke-dasharray': dashes(item.dash, item.thick) })) path.setAttribute(k, v);
       const text = write(node, item);
       node.dataset.kind = item.kind;
+      node.classList.toggle('lead', Boolean(item.lead)); // blocos da IA: a primeira linha é o título
       Object.assign(text.style, { color: item.fill === 'none' ? '#ededee' : ink(item.fill), fontSize: `${item.size}px`, fontWeight: item.bold ? 700 : 500, textAlign: item.align ?? 'center' });
     },
     frame(node, item) {
@@ -255,7 +276,8 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     line(node, item) {
       const [a, b] = connect(endOf(item.a), endOf(item.b));
       const boxes = [item.a, item.b].map((e) => endOf(e).box).filter(Boolean);
-      const path = route(item, a, b, boxes);
+      const avoid = item.build && item.kind === 'elbow' ? [...items.values()].filter((i) => i.build === item.build && i.col !== undefined && i.id !== item.a.id && i.id !== item.b.id) : [];
+      const path = route(item, a, b, boxes, avoid);
       shapes.set(item.id, path);
       const [grab, inked, start, end] = node.querySelectorAll('path');
       grab.setAttribute('d', path.d);
@@ -308,9 +330,11 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     const id = box?.closest('.it')?.dataset.id;
     const item = items.get(id);
     if (!item || !box.offsetHeight || Math.abs(box.offsetHeight - item.base) < 2) return;
+    const before = item.h;
     item.base = box.offsetHeight;
     item.h = (item.w * item.base) / TWEET;
     paint(item);
+    if (item.build) settle(item, item.h - before);
     paintLines(new Set([id]));
     renderOverlay();
     if (!busy) commit(false);
@@ -331,9 +355,16 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
   }
   function setLive(id) {
     if (live === id) return;
-    nodes.get(live)?.classList.remove('live');
+    const [old, now] = [live, id].map((x) => nodes.get(x));
+    old?.classList.remove('live');
+    old?.querySelector('iframe.reader')?.remove();
+    const film = old?.querySelector('video');
+    if (film) { film.pause(); film.controls = false; }
     live = id;
-    nodes.get(id)?.classList.add('live');
+    now?.classList.add('live');
+    const item = items.get(id);
+    if (item?.kind === 'pdf' && item.type === 'file') now.append(el('iframe', { className: 'reader', src: `/files/${item.file}`, title: item.name }));
+    if (item?.kind === 'video') { const video = now.querySelector('video'); video.controls = true; video.play().catch(() => {}); }
   }
 
   // ---------- tela: mover e zoom ----------
@@ -365,8 +396,8 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     const { clientWidth: w, clientHeight: h } = board;
     if (!list.length) { view = { x: w / 2, y: h / 2, z: 1 }; return applyView(); }
     const b = union(list.map(bounds));
-    const z = clamp(Math.min((w - 200) / Math.max(b.w, 1), (h - 170) / Math.max(b.h, 1)), MIN_ZOOM, most);
-    view = { z, x: w / 2 - (b.x + b.w / 2) * z, y: h / 2 - (b.y + b.h / 2) * z };
+    const z = clamp(Math.min((w - 200) / Math.max(b.w, 1), (h - FOOT - 140) / Math.max(b.h, 1)), MIN_ZOOM, most);
+    view = { z, x: w / 2 - (b.x + b.w / 2) * z, y: (h - FOOT) / 2 - (b.y + b.h / 2) * z };
     applyView();
   }
   board.addEventListener('wheel', (e) => {
@@ -807,7 +838,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     const made = [...list].sort((a, b) => a.z - b.z).map((i) => {
       const item = { ...structuredClone(i), id: ids.get(i.id), z: i.type === 'frame' ? i.z : z++ };
       delete item.locked;
-      if (item.group) { if (!groups.has(item.group)) groups.set(item.group, uid()); item.group = groups.get(item.group); }
+      for (const key of ['group', 'build']) if (item[key]) { if (!groups.has(item[key])) groups.set(item[key], uid()); item[key] = groups.get(item[key]); }
       if (item.on) item.on = ids.get(item.on) ?? null;
       if (item.type === 'line') {
         for (const [p, at0] of [['a', 'start'], ['b', 'end']]) {
@@ -868,7 +899,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     const b = screen(union(list.map(bounds)));
     const [w, h] = [bar.offsetWidth, bar.offsetHeight];
     const above = b.y - h - 34;
-    const y = above > 58 ? above : Math.min(b.y + b.h + 34, board.clientHeight - h - 14);
+    const y = above > 58 ? above : Math.min(b.y + b.h + 34, board.clientHeight - h - 118);
     bar.style.left = `${clamp(b.x + b.w / 2 - w / 2, 76, Math.max(76, board.clientWidth - w - 12))}px`;
     bar.style.top = `${Math.max(58, y)}px`;
     if (!panel.hidden && panel.owner) placePanel();
@@ -878,8 +909,10 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     if (panel.side) { panel.style.left = `${r.right - b.left + 14}px`; panel.style.top = `${clamp(r.top - b.top - 8, 12, Math.max(12, b.height - panel.offsetHeight - 12))}px`; return; }
     const below = r.bottom - b.top + 10;
     panel.style.left = `${clamp(r.left - b.left + r.width / 2 - panel.offsetWidth / 2, 12, Math.max(12, b.width - panel.offsetWidth - 12))}px`;
-    panel.style.top = `${below + panel.offsetHeight < b.height - 8 ? below : r.top - b.top - panel.offsetHeight - 10}px`;
+    const roof = (panel.owner.closest('#ai-form') ?? panel.owner).getBoundingClientRect().top;
+    panel.style.top = `${below + panel.offsetHeight < b.height - 8 ? below : roof - b.top - panel.offsetHeight - 10}px`;
   }
+  new ResizeObserver(() => { if (panel.owner?.id === 'ai-add') placePanel(); }).observe($('ai-form'));
   function openPanel(owner, content, side = false) {
     if (!panel.hidden && panel.owner === owner) return closePanel();
     Object.assign(panel, { owner, side });
@@ -984,6 +1017,11 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
         open.setAttribute('aria-label', t('Abrir no X'));
         parts.push(open);
       }
+      if (only === 'file' && free.length === 1) {
+        if (first.kind === 'video') parts.push(tool0('play', 'Tocar o vídeo', () => { setLive(first.id); bar.hidden = true; }));
+        if (first.kind === 'pdf') parts.push(tool0('feed', 'Ler aqui mesmo', () => { setLive(first.id); bar.hidden = true; }));
+        parts.push(tool0('out', 'Abrir fora do app', () => api('/api/files/open', { file: first.file }).catch((err) => toast(err.message))));
+      }
       split();
       if (list.length > 1) { const joined = first.group && list.every((i) => i.group === first.group); parts.push(tool0(joined ? 'ungroup' : 'group', joined ? 'Desagrupar' : 'Agrupar', () => group(!joined))); }
       parts.push(tool0('front', 'Trazer para a frente', () => reorder(true)), tool0('behind', 'Mandar para trás', () => reorder(false)), tool0('unlock', 'Travar no lugar', () => lock(true)), tool0('copy', 'Duplicar', duplicate), tool0('trash', 'Apagar', () => remove([...selected])));
@@ -1012,6 +1050,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     sticker: () => { const grid = row('emojis', ...EMOJIS.map((emoji) => { const b = choice(emoji, emoji, emoji === sticker, () => { sticker = emoji; closePanel(); }); return b; })); return [grid]; },
   };
   function setTool(id) {
+    if (id === 'file') return $('board-file').click();
     if (id !== 'select') { stopEditing(); if (selected.size) select([]); setLive(null); }
     tool = id;
     board.dataset.tool = id === 'pen' ? drawing : id;
@@ -1034,7 +1073,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
   board.addEventListener('pointerdown', (e) => {
     const typing = editing && e.target.closest('.txt') === editing.text;
     if (typing && !e.button) return; // clicando dentro do texto que está escrevendo
-    if (e.target.closest('.it.live iframe')) return;
+    if (e.target.closest('.it.live :is(iframe, video)')) return;
     closePanel();
     if (e.button === 1 || e.button === 2 || space || (tool === 'hand' && !e.button)) { e.preventDefault(); return pan(e); }
     if (e.button) return;
@@ -1080,7 +1119,8 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     if (tool !== 'select') return;
     const item = itemAt(e, () => true);
     if (!item || item.locked || editing?.id === item.id) return;
-    if (item.type === 'tweet') { select([item.id]); setLive(item.id); bar.hidden = true; } else if (TYPED.includes(item.type) && (item.type !== 'frame' || e.target.closest('.title'))) { select([item.id]); edit(item.id); }
+    if (item.type === 'file' && ['image', 'other'].includes(item.kind)) return api('/api/files/open', { file: item.file }).catch((err) => toast(err.message));
+    if (item.type === 'tweet' || item.type === 'file') { select([item.id]); setLive(item.id); bar.hidden = true; } else if (TYPED.includes(item.type) && (item.type !== 'frame' || e.target.closest('.title'))) { select([item.id]); edit(item.id); }
   });
   board.addEventListener('contextmenu', (e) => { if (!editing) e.preventDefault(); });
   board.addEventListener('auxclick', (e) => e.preventDefault());
@@ -1165,7 +1205,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
       return select(ids);
     }
     const text = e.clipboardData.getData('text/plain').trim().slice(0, 5000);
-    if (!text) return;
+    if (!text) return addFiles([...e.clipboardData.files]);
     // Link de um post do X vira o post, mesmo que ele não esteja nos salvos.
     const found = [...text.matchAll(/(?:x|twitter)\.com\/(\w+)\/status\/(\d+)/g)];
     if (found.length) {
@@ -1179,6 +1219,147 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     const spot = freeSpot(420, 60);
     create({ type: 'text', text, free: text.length < 60, ...prefs.text, x: spot.x - 210, y: spot.y - 30, w: 420, h: 60 });
   });
+
+  // ---------- arquivos de fora ----------
+  /** Copia os arquivos para dentro do app e põe um do lado do outro a partir do lugar pedido. */
+  async function addFiles(list, p) {
+    if (!list.length || !current) return;
+    const where = current;
+    toast(list.length > 1 ? t('Colocando {n} arquivos no quadro…', { n: list.length }) : t('Colocando o arquivo no quadro…'), undefined, undefined, 2500);
+    const made = [];
+    for (const file of list.slice(0, 40)) {
+      try {
+        const res = await fetch(`/api/files/add?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
+        const kept = await res.json();
+        if (!res.ok) throw new Error(kept.error);
+        made.push({ type: 'file', ...kept, ...await dimensions(kept) });
+      } catch (err) { toast(t('{name}: {error}', { name: file.name, error: t(err.message) }), undefined, undefined, 8000); }
+    }
+    if (!made.length || current !== where) return;
+    stopEditing();
+    const wide = made.reduce((sum, i) => sum + i.w + 30, -30);
+    const spot = p ?? freeSpot(wide, made[0].h);
+    let x = spot.x - (p && made.length > 1 ? made[0].w : wide) / 2;
+    for (const item of made) {
+      Object.assign(item, { id: uid(), z: top(), x, y: p ? p.y - item.h / 2 : spot.y - Math.min(made[0].h / 2, 60) });
+      x += item.w + 30;
+      items.set(item.id, item);
+      paint(item);
+    }
+    commit();
+    select(made.map((i) => i.id));
+  }
+  async function dimensions({ file, kind }) {
+    if (kind === 'pdf') return { w: FILE_WIDTH, h: FILE_WIDTH * 1.3 };
+    if (kind === 'other') return { w: FILE_WIDTH, h: FILE_WIDTH * 0.8 };
+    const node = kind === 'image' ? new Image() : Object.assign(document.createElement('video'), { preload: 'metadata' });
+    node.src = `/files/${file}`;
+    await new Promise((resolve) => { node.onload = node.onloadedmetadata = node.onerror = resolve; });
+    const [w, h] = [node.naturalWidth || node.videoWidth || 480, node.naturalHeight || node.videoHeight || 270];
+    const k = Math.min(1, 480 / w, 640 / h);
+    return { w: w * k, h: h * k };
+  }
+  $('board-file').onchange = (e) => { const list = [...e.target.files]; e.target.value = ''; addFiles(list); };
+  const carriesFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+  addEventListener('dragover', (e) => {
+    if (!carriesFiles(e)) return;
+    e.preventDefault(); // sem isto, soltar um arquivo fora do lugar trocaria a página por ele
+    const over = idle() && Boolean(e.target.closest?.('#board'));
+    e.dataTransfer.dropEffect = over ? 'copy' : 'none';
+    board.classList.toggle('dropping', over);
+  });
+  addEventListener('dragleave', (e) => { if (!e.relatedTarget) board.classList.remove('dropping'); });
+  addEventListener('drop', (e) => {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    board.classList.remove('dropping');
+    if (idle() && e.target.closest?.('#board')) addFiles([...e.dataTransfer.files], at(e));
+  });
+
+  // ---------- o que a IA monta ----------
+  // Azul veio dos salvos; roxo e tracejado, a IA completou.
+  const LOOK = { saved: { fill: '#15202b', stroke: '#6cb9ff', dash: 'solid' }, extra: { fill: '#251f33', stroke: '#c6a0ff', dash: 'dashed' } };
+  let ready = null; // montado enquanto a pessoa estava fora do Workspace
+  async function buildPlan(plan, where) {
+    if (!on) {
+      ready = { plan, where };
+      return toast(t('O quadro que você pediu ficou pronto.'), t('Abrir'), () => enter().catch((err) => toast(err.message)), 15_000);
+    }
+    if (where !== current && boards.includes(where)) await openBoard(where);
+    stopEditing();
+    setTool('select');
+    const posts = new Map(get().posts.map((p) => [p.id, p]));
+    const probe = el('div', { className: 'it shape lead' }, writable());
+    Object.assign(probe.style, { width: `${COLUMN}px`, height: '3000px', visibility: 'hidden' });
+    Object.assign(probe.firstChild.style, { fontSize: '16px', fontWeight: 500 });
+    world.append(probe);
+    const blocks = plan.blocks.map((b) => {
+      const question = b.kind === 'decisao';
+      const text = question ? b.title : [b.title, b.text].filter(Boolean).join('\n');
+      probe.dataset.kind = question ? 'diamond' : 'round';
+      probe.firstChild.textContent = text;
+      const h = question ? Math.max(170, probe.firstChild.offsetHeight + 110) : Math.max(84, probe.firstChild.offsetHeight + 40);
+      const tweets = b.posts.slice(0, plan.format === 'mapa' ? 1 : 2).map((id) => posts.get(id)).filter(Boolean).map((post) => { const item = tweetItem(post); return { ...item, w: COLUMN, h: (COLUMN * item.base) / TWEET }; });
+      return { ...b, text, h, question, tweets };
+    });
+    probe.remove();
+    const spots = arrange(plan, blocks.map((b) => ({ h: b.h, posts: b.tweets.map((i) => i.h) })));
+    const build = uid(), extra = blocks.some((b) => !b.saved), solid = [...items.values()].filter((i) => i.type !== 'comment');
+    const PAD = 60, HEADER = 150;
+    const [w, h] = [Math.max(spots.w, COLUMN * 2) + PAD * 2, spots.h + HEADER + PAD * 1.5];
+    const all = solid.length ? union(solid.map(bounds)) : null;
+    const from = all ? { x: all.x + all.w + 160, y: all.y } : { x: -w / 2, y: -h / 2 };
+    const [ox, oy] = [from.x + PAD, from.y + HEADER];
+    let z = top();
+    const add = (item) => { Object.assign(item, { id: item.id ?? uid(), build, z: item.z ?? z++ }); items.set(item.id, item); return item; };
+    const frame = add({ type: 'frame', text: plan.title, ...prefs.frame, fill: FRAME_FILLS[0], ...from, w, h, z: Math.max(0, ...[...items.values()].filter((i) => i.type === 'frame').map((i) => i.z)) + 1 });
+    const title = { type: 'text', align: 'left', free: false, x: ox, w: w - PAD * 2, h: 30 };
+    add({ ...title, text: plan.title, size: 40, color: '#ededee', bold: true, y: from.y + 34 });
+    add({ ...title, text: extra ? t('Azul veio dos seus salvos. Roxo a IA completou.') : t('Tudo aqui veio dos seus salvos.'), size: 16, color: '#9aa5b1', bold: false, y: from.y + 94 });
+    for (const head of spots.heads) add({ type: 'text', align: 'left', free: false, text: head.text, size: 24, color: '#ededee', bold: true, x: ox + head.x, y: oy, w: COLUMN, h: 32 });
+    const made = blocks.map((b, i) => {
+      const { x, y, col } = spots.blocks[i];
+      const item = add({ type: 'shape', kind: b.question ? 'diamond' : 'round', ...LOOK[b.saved ? 'saved' : 'extra'], thick: ['inicio', 'fim'].includes(b.kind) ? 4 : 2, size: 16, bold: false, lead: !b.question, align: b.question ? 'center' : 'left', text: b.text, x: ox + x, y: oy + y, w: COLUMN, h: b.h, col });
+      b.tweets.forEach((tweet, k) => add({ ...tweet, x: ox + spots.posts[i][k].x, y: oy + spots.posts[i][k].y, col }));
+      return item;
+    });
+    for (const a of spots.arrows) add({ type: 'line', ...DEFAULTS.line, kind: plan.format === 'mapa' ? 'curve' : 'elbow', end: plan.format === 'mapa' ? 'none' : 'triangle', color: '#9aa5b1', text: a.text, a: { id: made[a.from].id, side: a.sides[0] }, b: { id: made[a.to].id, side: a.sides[1] } });
+    renderAll();
+    commit();
+    select([]);
+    glide([frame]);
+    const used = blocks.reduce((sum, b) => sum + b.tweets.length, 0);
+    toast(plan.note || (used ? t('Pronto! Montado com {n} dos seus salvos.', { n: used }) : t('Pronto!')), t('Desfazer'), () => { if (items.has(frame.id)) { remove([...items.values()].filter((i) => i.build === build).map((i) => i.id)); } }, 9000);
+  }
+  /** Um post do quadro da IA carregou com outra altura: o que está embaixo dele, na mesma coluna, acompanha. */
+  function settle(item, by) {
+    if (!by || item.col === undefined) return;
+    const mates = [...items.values()].filter((i) => i.build === item.build && i.col !== undefined);
+    const under = mates.filter((i) => i.col === item.col && Math.abs(i.x - item.x) < 1 && i.y > item.y && !i.locked);
+    for (const i of under) i.y += by;
+    const frame = [...items.values()].find((i) => i.type === 'frame' && i.build === item.build);
+    if (frame) { frame.h = Math.max(...mates.map((i) => i.y + i.h)) + 90 - frame.y; under.push(frame); }
+    repaint(under);
+  }
+  /** Leva a tela até os itens, deslizando. */
+  function glide(list) {
+    const old = { ...view };
+    fit(list);
+    const next = { ...view };
+    const start = performance.now(), mark = glide.now = {};
+    const step = (now) => {
+      if (glide.now !== mark) return;
+      const k = Math.min(1, (now - start) / 600), e = 1 - (1 - k) ** 3;
+      view = { x: old.x + (next.x - old.x) * e, y: old.y + (next.y - old.y) * e, z: old.z + (next.z - old.z) * e };
+      applyView();
+      if (k < 1) requestAnimationFrame(step);
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    view = old;
+    applyView();
+    requestAnimationFrame(step);
+  }
+  for (const name of ['pointerdown', 'wheel']) board.addEventListener(name, () => { glide.now = null; }, { capture: true, passive: true });
 
   // ---------- quadros ----------
   const toMap = (b) => ({ ...b, items: new Map(Object.entries(b.items)) });
@@ -1211,7 +1392,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     setTool('select');
     renderAll();
     commit(false); // a letra pode ter medidas um pouco diferentes neste computador
-    $('board-name').textContent = b.name;
+    $('board-name').value = b.name;
     if (prefs.views[b.id]) { view = { ...prefs.views[b.id] }; applyView(); } else fit();
     renderBoards();
   }
@@ -1223,7 +1404,13 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     $('boards').replaceChildren(...boards.map((b) => {
       const line = el('div', { className: 'board-row' },
         el('button', { className: 'board-open', title: b.name, onclick: guard(() => openBoard(b)) }, el('span', { textContent: b.name }), el('span', { className: 'count', textContent: countOf(b) })),
-        act('pen', t('Mudar o nome'), guard(() => renameBoard(b))),
+        act('pen', t('Mudar o nome'), () => {
+          const input = el('input', { className: 'board-edit', value: b.name, maxLength: 60 });
+          input.setAttribute('aria-label', t('Nome do quadro'));
+          line.replaceChildren(input);
+          editName(input, () => b, renderBoards);
+          input.select();
+        }),
         act('copy', t('Duplicar'), guard(async () => openBoard(await newBoard(t('{name} (cópia)', { name: b.name }).slice(0, 60), b.id)))),
         act('trash', t('Apagar'), guard(() => removeBoard(b))));
       line.setAttribute('aria-current', b === current);
@@ -1233,13 +1420,22 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
       if (name) await openBoard(await newBoard(name));
     }) }));
   }
-  async function renameBoard(b) {
-    const name = await ask(t('Nome do quadro'), b.name);
-    if (!name) return;
-    await api('/api/boards/rename', { id: b.id, name });
-    b.name = name.slice(0, 60);
-    if (b === current) $('board-name').textContent = b.name;
-    renderBoards();
+  /** Escreve o nome ali mesmo: Enter ou clicar fora salva, Esc desiste. */
+  function editName(input, which, after) {
+    input.onkeydown = (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+      if (e.key === 'Escape') { e.stopPropagation(); input.value = which().name; input.blur(); }
+    };
+    input.onblur = async () => {
+      const b = which(), name = input.value.trim().slice(0, 60);
+      if (b && name && name !== b.name) {
+        const old = b.name;
+        b.name = name;
+        try { await api('/api/boards/rename', { id: b.id, name }); } catch (err) { b.name = old; toast(err.message); }
+      }
+      if (current) $('board-name').value = current.name;
+      after?.();
+    };
   }
   async function removeBoard(b) {
     if (b === current) { stopEditing(); closeThread(); await flush(); }
@@ -1251,7 +1447,8 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
       try { const back = toMap((await api('/api/boards/restore', { id: b.id })).board); boards.push(back); await openBoard(back); } catch (err) { toast(err.message); }
     }, 8000);
   }
-  $('board-name').onclick = () => current && renameBoard(current).catch((err) => toast(err.message));
+  editName($('board-name'), () => current, renderBoards);
+  $('board-name').onfocus = (e) => e.target.select();
 
   // ---------- os salvos, na barra da esquerda ----------
   const STEP = 40;
@@ -1506,9 +1703,10 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
   $('board-help').onclick = (e) => openPanel(e.currentTarget, () => [el('dl', {}, ...[
     ['Rodinha do mouse', 'Zoom'], ['Espaço ou botão direito', 'Mover a tela'], ['Shift', 'Escolher vários'], ['Alt e arrastar', 'Duplicar'],
     ['Ctrl D', 'Duplicar'], ['Ctrl Z / Ctrl Y', 'Desfazer e refazer'], ['Ctrl C / Ctrl V', 'Copiar e colar. Link de um post do X vira o post'], ['Ctrl G', 'Agrupar'],
-    ['Dois cliques', 'Escrever, ou usar o post'], ['Clique na bolinha azul', 'Criar o próximo passo, já ligado'], ['Shift 1', 'Ver o quadro inteiro'], ['Delete', 'Apagar'],
+    ['Dois cliques', 'Escrever, usar o post ou abrir o arquivo'], ['Arrastar um arquivo', 'Colocar imagem, vídeo ou PDF no quadro'], ['Clique na bolinha azul', 'Criar o próximo passo, já ligado'], ['Shift 1', 'Ver o quadro inteiro'], ['Delete', 'Apagar'],
   ].flatMap(([key, what]) => [el('dt', { textContent: t(key) }), el('dd', { textContent: t(what) })]))]);
-  document.addEventListener('pointerdown', (e) => { if (on && !panel.hidden && !e.target.closest('#board-panel, #board-tools, #board-bar, #board-help')) closePanel(); });
+  document.addEventListener('pointerdown', (e) => { if (on && !panel.hidden && !e.target.closest('#board-panel, #board-tools, #board-bar, #board-help, #ai-add')) closePanel(); });
+  const assistant = createAsk({ get, el, icon, api, toast, plain, number, prefs, remember, openPanel, closePanel, here: () => current, build: buildPlan });
 
   return {
     boards: load,
@@ -1521,7 +1719,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     /** Entra ou sai do Workspace. */
     async show(value) {
       on = value;
-      if (!on) { stopEditing(); closeThread(); setLive(null); select([]); embeds.only([]); flush(); return; }
+      if (!on) { assistant.leave(); closePanel(); stopEditing(); closeThread(); setLive(null); select([]); embeds.only([]); flush(); return; }
       renderTools();
       await load();
       if (!on) return;
@@ -1529,10 +1727,12 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
       if (!current) await openBoard(boards.find((b) => b.id === prefs.board) ?? boards[0] ?? await newBoard(t('Quadro {n}', { n: 1 })));
       else { applyView(); renderAll(); }
       renderBoards();
+      assistant.refresh();
+      if (ready) { const { plan, where } = ready; ready = null; await buildPlan(plan, where); }
     },
     /** Os salvos mudaram: atualiza a lista da esquerda. */
-    sync: () => renderPicker(),
+    sync: () => { renderPicker(); if (on) assistant.sync(); },
     /** A língua mudou. */
-    refresh() { frame?.contentWindow.location.reload(); if (!on) return; renderTools(); renderBoards(); renderPicker(); renderState(); renderBar(); closeThread(); },
+    refresh() { frame?.contentWindow.location.reload(); if (!on) return; renderTools(); renderBoards(); renderPicker(); renderState(); renderBar(); closeThread(); assistant.refresh(); },
   };
 }

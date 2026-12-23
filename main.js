@@ -1,5 +1,5 @@
 // Janela do aplicativo. O programa em si é o server.js, que roda aqui dentro.
-import { app, BrowserWindow, Menu, dialog, session, shell } from 'electron';
+import { app, BrowserWindow, Menu, dialog, nativeImage, session, shell } from 'electron';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,12 +12,15 @@ app.setPath('userData', path.join(process.env.DATA_DIR ?? path.join(os.homedir()
 
 if (!app.requestSingleInstanceLock()) app.quit(); // já está aberto: a outra janela vem para a frente
 else {
-  const { address, check, events, shutdown, text, update } = await import('./server.js');
+  const { address, check, desk, events, shutdown, text, update } = await import('./server.js');
   const ready = new Promise((resolve, reject) => { events.once('ready', resolve); events.once('failed', reject); });
   ready.catch(() => {});
   let win;
   const show = () => { if (!win) return; if (win.isMinimized()) win.restore(); win.focus(); };
   const outside = (url) => { if (/^https?:/.test(url)) shell.openExternal(url); };
+
+  desk.open = (file, openable) => { if (openable) shell.openPath(file); else shell.showItemInFolder(file); };
+  desk.thumbnail = async (file) => (await nativeImage.createThumbnailFromPath(file, { width: 640, height: 640 })).toPNG();
 
   app.on('second-instance', show);
   events.on('login', show);
@@ -34,9 +37,13 @@ else {
     Menu.setApplicationMenu(null);
     const { defaultSession } = session;
     defaultSession.setUserAgent(defaultSession.getUserAgent().replace(/ (salvos|Electron)\/\S+/gi, ''));
-    defaultSession.setPermissionRequestHandler((_, permission, done) => done(permission === 'fullscreen'));
+    defaultSession.setPermissionRequestHandler((_, permission, done, { mediaTypes, requestingUrl }) => {
+      // O microfone é só da página do app, nunca dos posts do X que aparecem dentro dela. A câmera, de ninguém.
+      const mic = permission === 'media' && mediaTypes?.length === 1 && mediaTypes[0] === 'audio' && URL.canParse(requestingUrl) && new URL(requestingUrl).origin === address;
+      done(permission === 'fullscreen' || mic);
+    });
 
-    win = new BrowserWindow({ width: 1440, height: 900, minWidth: 420, minHeight: 500, show: false, backgroundColor: '#0c0c0d', title: 'Bookmarks' });
+    win = new BrowserWindow({ width: 1440, height: 900, minWidth: 420, minHeight: 500, show: false, backgroundColor: '#0c0c0d', title: 'Bookmarks', webPreferences: { plugins: true } }); // plugins: o leitor de PDF
     win.once('ready-to-show', () => { win.maximize(); win.show(); });
     win.on('closed', () => { win = null; });
     const page = win.webContents;

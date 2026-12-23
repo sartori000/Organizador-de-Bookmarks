@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.1.3',
+    date: '2026-12-22',
+    pt: ['IA no Workspace: peça um fluxograma, um mapa ou um quadro de ideias, e ela monta com base nos seus salvos.', 'Fale em vez de escrever: o texto aparece enquanto você fala.', 'O botão + junta bookmarks, resumos, seções e autores ao pedido, e as sugestões saem dos seus resumos.', 'Imagens, vídeos, PDFs e outros arquivos no quadro: arraste, cole ou use o clipe.', 'O nome do quadro é editado direto no topo, sem abrir janela.'],
+    en: ['AI in the Workspace: ask for a flowchart, a map or an idea board, and it builds one from your bookmarks.', 'Speak instead of typing: the text appears as you talk.', 'The + button adds bookmarks, summaries, sections and authors to your request, and suggestions come from your summaries.', 'Images, videos, PDFs and other files on the board: drag, paste or use the clip.', 'The board name is edited right at the top, with no pop-up.'],
+    es: ['IA en el Workspace: pide un diagrama de flujo, un mapa o un tablero de ideas, y lo arma con tus guardados.', 'Habla en vez de escribir: el texto aparece mientras hablas.', 'El botón + añade bookmarks, resúmenes, secciones y autores al pedido, y las sugerencias salen de tus resúmenes.', 'Imágenes, videos, PDF y otros archivos en el tablero: arrastra, pega o usa el clip.', 'El nombre del tablero se edita directamente arriba, sin abrir otra ventana.'],
+  },
+  {
     version: '1.1.2',
     date: '2026-12-22',
     pt: ['Workspace: quadros infinitos para organizar os seus salvos, na chave em cima das Seções.', 'Arraste posts para o quadro, ou mande direto do feed pelo novo botão embaixo de cada um.', 'No quadro, puxe a chave Bookmarks para abrir os salvos em uma janela por cima, e arraste os posts dela.', 'Setas de um item para o outro, retas, curvas ou em cotovelo, com grossura, pontas e texto.', 'Notas, textos, formas, molduras, caneta, adesivos e comentários.'],

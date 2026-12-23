@@ -56,8 +56,8 @@ function el(tag, props = {}, ...children) {
 }
 
 // ---------- comunicação com o app local ----------
-async function api(path, body) {
-  const res = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+async function api(path, body, signal) {
+  const res = await fetch(path, body && { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);
   return data;

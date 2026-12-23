@@ -44,14 +44,14 @@ function tidy(points) {
   return out;
 }
 /** Cotovelo: testa vários caminhos em ângulo reto e fica com o mais curto que não atravessa os itens. */
-function elbow(a, b, boxes, stub) {
+function elbow(a, b, boxes, stub, avoid = []) {
   const facing = a.dir[0] === -b.dir[0] && a.dir[1] === -b.dir[1];
   const ahead = (b.x - a.x) * a.dir[0] + (b.y - a.y) * a.dir[1];
   const out = facing && ahead > 0 ? Math.min(stub, ahead / 2) : stub;
   const p = [a.x + a.dir[0] * out, a.y + a.dir[1] * out];
   const q = [b.x + b.dir[0] * out, b.y + b.dir[1] * out];
-  const xs = [p[0], q[0], (p[0] + q[0]) / 2, ...boxes.flatMap((r) => [r.x - stub, r.x + r.w + stub])];
-  const ys = [p[1], q[1], (p[1] + q[1]) / 2, ...boxes.flatMap((r) => [r.y - stub, r.y + r.h + stub])];
+  const xs = [p[0], q[0], (p[0] + q[0]) / 2, ...[...boxes, ...avoid].flatMap((r) => [r.x - stub, r.x + r.w + stub])];
+  const ys = [p[1], q[1], (p[1] + q[1]) / 2, ...[...boxes, ...avoid].flatMap((r) => [r.y - stub, r.y + r.h + stub])];
   let best = null;
   for (const middle of [...xs.map((x) => [[x, p[1]], [x, q[1]]]), ...ys.map((y) => [[p[0], y], [q[0], y]])]) {
     const points = tidy([[a.x, a.y], p, ...middle, q, [b.x, b.y]]);
@@ -59,7 +59,7 @@ function elbow(a, b, boxes, stub) {
     for (let i = 1; i < points.length; i++) {
       const [s, e] = [points[i - 1], points[i]];
       cost += Math.hypot(e[0] - s[0], e[1] - s[1]);
-      cost += 3000 * boxes.filter((r) => crosses(s, e, r)).length;
+      cost += 3000 * boxes.filter((r) => crosses(s, e, r)).length + 1500 * avoid.filter((r) => crosses(s, e, r)).length;
       const n = points[i + 1];
       if (n && (e[0] - s[0]) * (n[0] - e[0]) + (e[1] - s[1]) * (n[1] - e[1]) < 0) cost += 5000; // volta por cima de si mesma
     }
@@ -96,13 +96,15 @@ export const headSize = (thick) => 9 + thick * 2.6;
 const TRIM = { none: 0, arrow: 0.1, triangle: 0.8, circle: 0.7, diamond: 0.9 };
 
 /** O caminho de uma seta: { d, middle, start, end, points }. start e end têm a posição e o ângulo de cada ponta. */
-export function route(line, a, b, boxes = []) {
+export function route(line, a, b, boxes = [], avoid = []) {
   const size = headSize(line.thick);
   const [ta, tb] = [size * (TRIM[line.start] ?? 0), size * (TRIM[line.end] ?? 0)];
   const [A, B] = [[a.x, a.y], [b.x, b.y]];
   const angle = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]);
   if (line.kind === 'curve') {
-    const reach = Math.max(size + 14, Math.hypot(B[0] - A[0], B[1] - A[1]) * 0.45);
+    // De frente uma para a outra, a curva só vai até o meio do caminho: mais que isso, ela daria uma volta.
+    const ahead = a.dir[0] === -b.dir[0] && a.dir[1] === -b.dir[1] ? (B[0] - A[0]) * a.dir[0] + (B[1] - A[1]) * a.dir[1] : 0;
+    const reach = Math.max(size + 14, ahead > 0 ? ahead * 0.55 : Math.hypot(B[0] - A[0], B[1] - A[1]) * 0.45);
     const c = [A[0] + a.dir[0] * reach, A[1] + a.dir[1] * reach];
     const e = [B[0] + b.dir[0] * reach, B[1] + b.dir[1] * reach];
     const [s, f] = [back(A, c, ta), back(B, e, tb)];
@@ -110,7 +112,14 @@ export function route(line, a, b, boxes = []) {
     return { d: `M${s.map(round).join(' ')}C${c.map(round).join(' ')} ${e.map(round).join(' ')} ${f.map(round).join(' ')}`, middle: at(0.5),
       start: { at: A, angle: angle(c, A) }, end: { at: B, angle: angle(e, B) }, points: Array.from({ length: 13 }, (_, i) => at(i / 12)) };
   }
-  const points = line.kind === 'elbow' ? elbow(a, b, boxes, Math.max(24, size + 8)) : [A, B];
+  let points = [A, B];
+  if (line.kind === 'elbow') {
+    const stub = Math.max(24, size + 8);
+    points = elbow(a, b, boxes, stub);
+    // Só procura outro caminho quando este passa por cima de alguma coisa.
+    avoid = avoid.map((r) => ({ x: r.x - 11, y: r.y - 11, w: r.w + 22, h: r.h + 22 })); // sem passar raspando
+    if (avoid.some((r) => points.some((p, i) => i && crosses(points[i - 1], p, r)))) points = elbow(a, b, boxes, stub, avoid);
+  }
   if (points.length < 2) points.push(B);
   const ends = { start: { at: A, angle: angle(points[1], A) }, end: { at: B, angle: angle(points.at(-2), B) } };
   const drawn = [...points];

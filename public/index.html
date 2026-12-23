@@ -41,6 +41,9 @@
     <symbol id="i-az" viewBox="0 0 24 24"><path d="M4 10l3-7 3 7M5 8h4M4 14h6l-6 7h6M17 4v16M13.5 16.5L17 20l3.5-3.5"/></symbol>
     <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v9.5L14.5 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M20 14.5h-4.5a1 1 0 0 0-1 1V20"/></symbol>
     <symbol id="i-board" viewBox="0 0 24 24"><rect x="3.500" y="4" width="8" height="6" rx="1.500"/><rect x="12.500" y="14" width="8" height="6" rx="1.500"/><path d="M7.500 10v5.500A1.500 1.500 0 0 0 9 17h3.500"/></symbol>
+    <symbol id="i-maximize" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.500"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><rect x="5" y="8.500" width="10.500" height="10.500" rx="1.500"/><path d="M9 8.500V6.500A1.500 1.500 0 0 1 10.500 5h7A1.500 1.500 0 0 1 19 6.500v7a1.500 1.500 0 0 1-1.500 1.500h-2"/></symbol>
+    <symbol id="i-window" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2.200"/><path d="M3.500 9.500h17M6.500 7.300h.01M9 7.300h.01"/></symbol>
     <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M6 4l13 7.200-5.700 1.600L10.500 18.500z"/></symbol>
     <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12V6.500a1.500 1.500 0 0 1 3 0V11m0-5.500a1.500 1.500 0 0 1 3 0V11m0-3.500a1.500 1.500 0 0 1 3 0V14a6 6 0 0 1-6 6c-2.500 0-4-1-5.200-3l-2.400-4a1.400 1.400 0 0 1 2.400-1.500L8 13.500"/></symbol>
     <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9.500 19h5"/></symbol>
@@ -143,6 +146,7 @@
       <div class="box for-board">
         <div class="head">
           <button aria-expanded="true"><span>Seus salvos</span> <span class="total" id="picker-total"></span></button>
+          <button class="gear" id="open-window" title="Abrir os salvos por cima do quadro" aria-label="Abrir os salvos por cima do quadro"><svg><use href="#i-window"/></svg></button>
           <svg><use href="#i-chevron"/></svg>
         </div>
         <div class="fold"><div>
@@ -219,6 +223,15 @@
     <div id="board-bar" class="floating" role="toolbar" aria-label="Opções do item" hidden></div>
     <div id="board-panel" class="floating board-panel" hidden></div>
     <div id="board-thread" class="floating" hidden></div>
+    <button id="popup-tab" class="floating" title="Abrir a janela de novo" hidden><svg><use href="#i-bookmark"/></svg><b>Bookmarks</b></button>
+    <div id="popup" role="region" aria-label="Seus salvos" hidden>
+      <div class="popup-head"><svg><use href="#i-bookmark"/></svg><b>Bookmarks</b><span>Arraste um post para o quadro</span>
+        <button id="popup-min" class="icon" title="Minimizar" aria-label="Minimizar"><svg><use href="#i-minus"/></svg></button>
+        <button id="popup-max" class="icon" title="Maximizar" aria-label="Maximizar"><svg><use href="#i-maximize"/></svg></button>
+        <button id="popup-close" class="icon" title="Fechar" aria-label="Fechar"><svg><use href="#i-close"/></svg></button></div>
+      <div class="popup-body"></div>
+      <i data-size="n"></i><i data-size="e"></i><i data-size="s"></i><i data-size="w"></i><i data-size="ne"></i><i data-size="se"></i><i data-size="sw"></i><i data-size="nw"></i>
+    </div>
   </section>
 
   <div id="toasts" role="status" popover="manual"></div>

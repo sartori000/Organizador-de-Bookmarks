@@ -5,6 +5,15 @@ const LOCALES = { pt: 'pt-BR', es: 'es', en: 'en-US' };
 // [português, inglês, espanhol]
 export const TEXTS = [
   // Workspace
+  ['Minimizar', 'Minimize', 'Minimizar'],
+  ['Maximizar', 'Maximize', 'Maximizar'],
+  ['Voltar ao tamanho de antes', 'Restore', 'Restaurar'],
+  ['Abrir a janela de novo', 'Open the window again', 'Abrir la ventana de nuevo'],
+  ['Abrir os salvos por cima do quadro', 'Open your bookmarks over the board', 'Abrir los guardados encima del tablero'],
+  ['Segure e arraste até o quadro para abrir os salvos por cima dele', 'Hold and drag onto the board to open your bookmarks over it', 'Mantén y arrastra al tablero para abrir los guardados encima'],
+  ['Arraste um post para o quadro', 'Drag a post onto the board', 'Arrastra un post al tablero'],
+  ['Colocar neste quadro', 'Put on this board', 'Poner en este tablero'],
+  ['Post liberado. Clique de novo para tocar o vídeo ou abrir os links.', 'Post unlocked. Click again to play the video or open links.', 'Post desbloqueado. Haz clic de nuevo para ver el video o abrir enlaces.'],
   ['Bookmarks ou Workspace', 'Bookmarks or Workspace', 'Bookmarks o Workspace'],
   ['Quadros', 'Boards', 'Tableros'],
   ['Seus salvos', 'Your bookmarks', 'Tus guardados'],

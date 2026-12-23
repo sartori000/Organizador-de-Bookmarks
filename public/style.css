@@ -522,6 +522,49 @@ body:not(.in-workspace) :is(.for-board, #workspace), .in-workspace :is(.for-feed
 .guide { position: absolute; background: #ff5fa2; }
 .marquee { position: absolute; border: 1px solid #3d9bff; background: #3d9bff22; }
 
+/* Janelinha do Bookmarks por cima do quadro */
+.in-workspace #mode > :first-child { cursor: grab; touch-action: none; }
+#popup, .popup-ghost { display: flex; flex-direction: column; border: 1px solid #3a3a40; border-radius: 16px; background: var(--bg); overflow: hidden; }
+#popup { position: absolute; z-index: 3; box-shadow: 0 24px 60px #000c; transition: opacity .2s; }
+#popup[hidden] { display: none; }
+#popup.faded { opacity: .35; }
+#popup.full { inset: 0 !important; width: auto !important; height: auto !important; border: 0; border-radius: 18px 0 0 0; }
+#popup.full.faded { opacity: .16; }
+#popup.full > i { display: none; }
+.popup-head .icon svg { width: 17px; }
+.popup-head #popup-close:hover { background: #c42b1c; color: #fff; }
+#popup-tab { left: 108px; bottom: 14px; gap: 8px; height: 46px; padding: 0 16px 0 13px; font-size: 14px; }
+#popup-tab:hover { background: #2b2b2e; }
+#popup-tab svg { width: 16px; height: 16px; fill: currentColor; }
+#popup-tab b { font-weight: 500; }
+.popup-head { flex: none; display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 6px 0 14px; cursor: grab; user-select: none; touch-action: none; }
+.boarding .popup-head { cursor: grabbing; }
+.popup-head > svg { width: 16px; height: 16px; fill: currentColor; }
+.popup-head b { font-size: 14px; font-weight: 500; }
+.popup-head span { flex: 1; min-width: 0; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popup-head .icon { width: 30px; height: 30px; }
+.popup-body { flex: 1; min-height: 0; }
+.popup-body iframe { display: block; width: 100%; height: 100%; border: 0; }
+#popup > i { position: absolute; }
+#popup > :is([data-size=n], [data-size=s]) { left: 14px; right: 14px; height: 7px; cursor: ns-resize; }
+#popup > :is([data-size=e], [data-size=w]) { top: 14px; bottom: 14px; width: 6px; cursor: ew-resize; }
+#popup > :is([data-size=ne], [data-size=nw], [data-size=se], [data-size=sw]) { width: 15px; height: 15px; cursor: nwse-resize; }
+#popup > :is([data-size=ne], [data-size=sw]) { cursor: nesw-resize; }
+#popup > [data-size*=n] { top: 0; }
+#popup > [data-size*=s] { bottom: 0; }
+#popup > [data-size*=e] { right: 0; }
+#popup > [data-size*=w] { left: 0; }
+.popup-ghost { position: fixed; z-index: 20; pointer-events: none; opacity: .9; transform: scale(.24); transform-origin: 50% 20px; background: #141415dd; transition: transform .28s var(--ease); }
+.popup-ghost.over { transform: none; border-color: #3d9bff; }
+/* A mesma página, vista de dentro da janelinha */
+.in-window :is(.brand, #mode, #update, .foot-button, #status) { display: none; }
+.in-window :is(main, header) { margin-top: 0; border-radius: 0; }
+.in-window main { min-height: 100dvh; }
+.in-window #pad { right: 14px; bottom: 10px; width: 72px; height: 72px; }
+.in-window .embed { cursor: grab; touch-action: pan-y; user-select: none; }
+.in-window .embed:not(.usable) iframe { pointer-events: none; }
+.in-window .embed.usable { outline: 2px solid #3d9bff; outline-offset: 3px; border-radius: 12px; }
+
 .floating { position: absolute; display: flex; align-items: center; gap: 2px; padding: 5px; border: 1px solid var(--line); border-radius: 13px; background: #1b1b1d; }
 .floating[hidden] { display: none; }
 .tool { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 9px; color: #c9c9ce; }

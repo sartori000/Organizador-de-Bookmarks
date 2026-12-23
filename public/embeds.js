@@ -31,6 +31,7 @@ export function createEmbeds(onResize, { onBoard = false } = {}) {
   const loading = new Map(); // baixando -> prazo para liberar a vaga
   let timer;
 
+  // "root: document" faz a distância contar também na janelinha do Workspace, que é uma página dentro da outra.
   const near = new IntersectionObserver((entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) wanted.delete(e.target);
@@ -38,7 +39,7 @@ export function createEmbeds(onResize, { onBoard = false } = {}) {
     }
     clearTimeout(timer);
     timer = setTimeout(next, 80); // numa rolagem rápida, espera assentar
-  }, { rootMargin: `${MOUNT}px 0px` });
+  }, { root: document, rootMargin: `${MOUNT}px 0px` });
 
   /** Preenche as vagas, sempre com os posts mais próximos do centro da tela. */
   function next() {
@@ -58,7 +59,7 @@ export function createEmbeds(onResize, { onBoard = false } = {}) {
   }
   const far = new IntersectionObserver((entries) => {
     for (const e of entries) if (!e.isIntersecting) e.target.querySelectorAll('.embed').forEach(unmount);
-  }, { rootMargin: `${UNMOUNT}px 0px` });
+  }, { root: document, rootMargin: `${UNMOUNT}px 0px` });
 
   function mount(box) {
     const { id } = box.dataset;

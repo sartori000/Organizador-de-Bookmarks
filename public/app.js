@@ -15,7 +15,12 @@ const PALETTE = ['#ffd166', '#ffb27a', '#ff6b6b', '#ff8fa3', '#f78fe0', '#c6a0ff
 const AUTHORS_STEP = 30; // quantos autores a barra mostra de cada vez
 const statusColor = (s, i) => s.color ?? COLORS[i % COLORS.length];
 
-const saved = (() => { try { return JSON.parse(localStorage.getItem('visual')) ?? {}; } catch { return {}; } })();
+// Esta mesma página também abre como uma janelinha por cima do quadro, no Workspace. "host" é o app em volta dela.
+const host = (() => { try { return window.parent !== window ? window.parent.bookmarksHost ?? null : null; } catch { return null; } })();
+if (host) document.body.classList.add('in-window');
+const VISUAL = host ? 'visual-janela' : 'visual';
+const kept = (key) => { try { return JSON.parse(localStorage.getItem(key)) ?? {}; } catch { return {}; } };
+const saved = host ? { ...kept('visual'), columns: null, ...kept(VISUAL) } : kept(VISUAL);
 const ui = {
   view: saved.view === 'feed' ? 'feed' : 'gallery',
   columns: saved.columns ?? null,
@@ -27,7 +32,7 @@ const ui = {
   refSeed: Number(localStorage.getItem('refSeed')) || Math.random(), // a ordem das Referências, que só muda ao clicar de novo na aba
 };
 const inFolders = () => ui.tab === 'folders' && !ui.folder; // a aba Resumos com as pastas fechadas
-const remember = () => localStorage.setItem('visual', JSON.stringify({ view: ui.view, columns: ui.columns, sort: ui.sort, authorSort: ui.authorSort }));
+const remember = () => localStorage.setItem(VISUAL, JSON.stringify({ view: ui.view, columns: ui.columns, sort: ui.sort, authorSort: ui.authorSort }));
 let state = null;
 let list = [];         // entradas da grade: um post, ou uma conversa com vários salvos
 let placed = 0;        // quantas já estão na grade
@@ -57,8 +62,9 @@ async function api(path, body) {
   if (!res.ok) throw new Error(data.error);
   return data;
 }
+const other = () => (host ? host.nudge : workspace.nudge)(); // avisa a janelinha, ou o app em volta dela, que algo mudou
 async function act(path, body) {
-  try { update(await api(path, body)); return true; } catch (err) { toast(err.message); return false; }
+  try { update(await api(path, body)); other(); return true; } catch (err) { toast(err.message); return false; }
 }
 function update(next) {
   const first = !state;
@@ -156,8 +162,9 @@ const sortable = makeSortable($('sections'), '.drag', (keys) => {
 });
 
 // Segurar um post e soltar em uma seção: ele entra nela e continua nas que já tinha.
+// Na janelinha, dá para pegar o post por qualquer lugar e levar para o quadro.
 makeDraggable($('grid'), {
-  handle: '.under, .bar',
+  handle: host ? '.under, .bar, .embed' : '.under, .bar',
   target: (x, y) => document.elementFromPoint(x, y)?.closest('#sections .drag') ?? null,
   scroller: $('sections').closest('.side-scroll'),
   start(handle) {
@@ -165,14 +172,15 @@ makeDraggable($('grid'), {
     const post = state.posts.find((p) => p.id === id);
     if (!post) return null;
     const head = document.querySelector('.box .head > [aria-expanded]');
-    if (head.getAttribute('aria-expanded') !== 'true') head.click();
+    if (!host && head.getAttribute('aria-expanded') !== 'true') head.click();
     // Em tela estreita a barra fica escondida: abre só durante o arrasto.
-    const opened = getComputedStyle($('open-menu')).display !== 'none' && !document.body.classList.contains('menu-open');
+    const opened = !host && getComputedStyle($('open-menu')).display !== 'none' && !document.body.classList.contains('menu-open');
     if (opened) document.body.classList.add('menu-open');
     return {
       post,
       ghost: el('div', { className: 'ghost-post' }, el('b', { textContent: post.author?.name ?? 'Post' }), el('span', { textContent: post.summary || post.text || t('Post sem texto') })),
       end: () => opened && document.body.classList.remove('menu-open'),
+      ...(host && { outside: (x, y) => host.over(post, x, y, Boolean(document.elementFromPoint(x, y)?.closest('#sidebar'))), release: (x, y, commit) => host.drop(post, x, y, commit) }),
     };
   },
   has: ({ post }, chip) => post.sections.includes(chip.dataset.key),
@@ -531,7 +539,7 @@ function place() {
   card.start();
 }
 function fill() {
-  if (!columns.length || ui.mode !== 'feed') return;
+  if (!columns.length || ui.mode !== 'feed' || !gridWidth()) return;
   const limit = scrollY + innerHeight + 1400;
   const top = $('grid').offsetTop;
   let guard = BATCH * 5;
@@ -595,7 +603,8 @@ function createItem(post, many) {
   const reference = tool('image', '');
   const move = tool('folder', t('Mudar seção'));
   const pin = tool('board', t('Levar para um quadro'));
-  pin.onclick = () => openBoardMenu(pin, post);
+  pin.onclick = () => (host ? host.place(post) : openBoardMenu(pin, post));
+  if (host) { pin.title = t('Colocar neste quadro'); pin.setAttribute('aria-label', pin.title); }
   const open = tool('out', t('Abrir no X'), 'a');
   Object.assign(open, { target: '_blank', rel: 'noopener noreferrer', href: `https://x.com/${post.author?.handle ?? 'i'}/status/${post.id}` });
   const remove = tool('close', t('Tirar dos salvos'));
@@ -1083,7 +1092,8 @@ async function addSection() {
 
 // ---------- Bookmarks | Workspace ----------
 const away = { y: 0, stale: false }; // onde o feed estava quando a pessoa foi para o Workspace
-const workspace = createWorkspace({ get: () => state, el, icon, api, toast, ask, plain, number, embedBox, guessHeight, enter: () => setMode('workspace') });
+const workspace = createWorkspace({ get: () => state, el, icon, api, toast, ask, plain, number, embedBox, guessHeight, enter: () => setMode('workspace'),
+  feed: () => ({ tab: ui.tab, section: ui.section, author: ui.author, status: ui.status, media: ui.media, notes: ui.notes, seed: ui.seed, search: $('search').value }), nudge });
 async function setMode(mode) {
   if (mode === ui.mode) return;
   const change = () => {
@@ -1092,6 +1102,7 @@ async function setMode(mode) {
     document.body.classList.toggle('in-workspace', mode === 'workspace');
     document.body.classList.remove('menu-open');
     for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.mode === mode);
+    $('mode').firstElementChild.title = mode === 'workspace' ? t('Segure e arraste até o quadro para abrir os salvos por cima dele') : '';
   };
   if (mode === 'workspace') {
     away.y = scrollY;
@@ -1099,12 +1110,27 @@ async function setMode(mode) {
     try { await workspace.show(true); } catch (err) { toast(err.message); }
     return;
   }
+  workspace.keepPlace();
   change();
   await workspace.show(false);
   renderHeader();
   if (away.stale || !columns.length) { away.stale = false; show(); } else { scrollTo(0, away.y); refreshList(); fill(); }
 }
 for (const b of $('mode').children) b.onclick = () => setMode(b.dataset.mode);
+// No Workspace, puxar "Bookmarks" até o quadro abre os salvos em uma janelinha por cima dele.
+$('mode').firstElementChild.addEventListener('pointerdown', (e) => { if (ui.mode === 'workspace' && !e.button) workspace.grabWindow(e); });
+if (host) {
+  // Um clique solta o post, para tocar o vídeo ou abrir os links. Quando o mouse sai, ele volta a poder ser arrastado.
+  let told = false;
+  $('grid').addEventListener('click', (e) => {
+    const box = e.target.closest('.embed');
+    if (!box || e.target.closest('.note') || box.classList.contains('usable')) return;
+    box.classList.add('usable');
+    box.closest('article').addEventListener('pointerleave', () => box.classList.remove('usable'), { once: true });
+    if (!told) toast(t('Post liberado. Clique de novo para tocar o vídeo ou abrir os links.'));
+    told = true;
+  });
+}
 
 // ---------- eventos ----------
 let searchTimer;
@@ -1247,7 +1273,7 @@ addEventListener('scroll', () => requestAnimationFrame(fill), { passive: true })
 let lastWidth = 0;
 let resizeTimer;
 new ResizeObserver(() => {
-  if (!state || ui.mode !== 'feed' || gridWidth() === lastWidth) return;
+  if (!state || ui.mode !== 'feed' || !gridWidth() || gridWidth() === lastWidth) return;
   lastWidth = gridWidth();
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => { renderHeader(); if (columns.length && columnCount() !== columns.length) renderKeeping(); }, 150);
@@ -1255,8 +1281,12 @@ new ResizeObserver(() => {
 document.fonts.ready.then(() => state && renderHeader()); // a largura das abas depende da fonte
 
 let polling;
+let turn = 0;
+function nudge() { clearTimeout(polling); poll(); }
 async function poll() {
+  const mine = ++turn; // chamado de novo no meio: só o último continua
   try { update(await api(`/api/state?rev=${state?.rev ?? ''}`)); } catch { $('status').textContent = t('O app foi fechado. Abra de novo.'); }
+  if (mine !== turn) return;
   polling = setTimeout(poll, ['downloading', 'installing'].includes(state?.update?.status) || state?.check === 'checking' ? 700 : state?.status.step === 'idle' ? 10_000 : 2_000);
 }
 
@@ -1266,13 +1296,19 @@ const system = navigator.language.slice(0, 2);
 setLanguage(start?.lang ?? (LANGS[system] ? system : 'en'));
 if (start && !start.lang) await api('/api/lang', { lang: language() }).catch(() => {});
 showLanguage();
-await act('/api/sync', {});
-if (state) {
+if (host) {
+  const { search, ...filters } = host.feed(); // abre como o feed estava
+  Object.assign(ui, filters);
+  $('search').value = search;
+  window.bookmarksNudge = nudge;
+  if (start) update(start);
+} else await act('/api/sync', {});
+if (state && !host) {
   // Abriu em uma versão diferente da última vez: confirma que atualizou.
   const before = localStorage.getItem('version') ?? (state.posts.length ? 'antiga' : state.version);
   localStorage.setItem('version', state.version);
   if (before !== state.version) toast(t('Bookmarks atualizado para a versão {n}', { n: state.version }), t('Ver o que mudou'), () => { showPane('history'); $('setup').showModal(); }, 15_000);
 }
-if (state && localStorage.getItem('mode') === 'workspace') await setMode('workspace');
-if (state && (!state.connected || !state.hasGemini)) $('setup').showModal();
+if (state && !host && localStorage.getItem('mode') === 'workspace') await setMode('workspace');
+if (state && !host && (!state.connected || !state.hasGemini)) $('setup').showModal();
 poll();

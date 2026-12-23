@@ -117,7 +117,7 @@ function send(res, status, type, body) {
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
-    'content-security-policy': "default-src 'self'; frame-src https://platform.twitter.com; frame-ancestors 'none'",
+    'content-security-policy': "default-src 'self'; frame-src 'self' https://platform.twitter.com; frame-ancestors 'self'",
   });
   res.end(body);
 }

@@ -69,7 +69,7 @@ const ink = (color) => {
 };
 const dashes = (dash, thick) => (dash === 'dashed' ? `${thick * 3 + 4} ${thick * 2 + 5}` : dash === 'dotted' ? `0.1 ${thick * 2 + 4}` : 'none');
 
-export function createWorkspace({ get, el, icon, api, toast, ask, plain, number, embedBox, guessHeight, enter }) {
+export function createWorkspace({ get, el, icon, api, toast, ask, plain, number, embedBox, guessHeight, enter, feed, nudge }) {
   const $ = (id) => document.getElementById(id);
   const [board, world, overlay, bar, panel] = ['board', 'world', 'overlay', 'board-bar', 'board-panel'].map($);
   const prefs = (() => { let kept = {}; try { kept = JSON.parse(localStorage.getItem('workspace')) ?? {}; } catch {} return { views: {}, ...kept, ...Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, { ...v, ...kept[k] }])) }; })();
@@ -439,6 +439,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
   /** Acompanha o mouse até soltar. Um clique sem mexer não conta como arrasto. */
   function drag(e, { start, move, end, click, quiet }) {
     let moving = false, last = e;
+    try { e.target.setPointerCapture(e.pointerId); } catch {} // sem isto, o movimento some quando o mouse entra na janelinha ou em um tweet
     const onMove = (ev) => {
       last = ev;
       if (!moving) {
@@ -1334,6 +1335,167 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     }, 6000);
   }
 
+  // ---------- janelinha do Bookmarks ----------
+  // É o próprio app, aberto por cima do quadro. Um post arrastado para fora dela cai no quadro.
+  const MIN_WINDOW = [360, 320];
+  const popup = $('popup');
+  let frame = null, carried = null, full = false;
+  function windowBox(b) {
+    const { clientWidth: W, clientHeight: H } = $('workspace');
+    const w = clamp(b.w, Math.min(MIN_WINDOW[0], W - 24), W - 24), h = clamp(b.h, Math.min(MIN_WINDOW[1], H - 24), H - 24);
+    return { w, h, x: clamp(b.x, 12, W - w - 12), y: clamp(b.y, 12, H - h - 12) };
+  }
+  function placeWindow(b, keep = true) {
+    if (full) return b; // maximizada: ocupa o quadro todo, em style.css
+    const now = windowBox(b);
+    Object.assign(popup.style, { left: `${now.x}px`, top: `${now.y}px`, width: `${now.w}px`, height: `${now.h}px` });
+    if (keep) { prefs.window = now; remember(); }
+    return now;
+  }
+  /** Maximiza ou volta ao tamanho de antes. */
+  function maximize(value) {
+    full = value;
+    popup.classList.toggle('full', full);
+    const button = $('popup-max'), label = full ? t('Voltar ao tamanho de antes') : t('Maximizar');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.querySelector('use').setAttribute('href', full ? '#i-restore' : '#i-maximize');
+    if (!full) placeWindow(prefs.window ?? windowSize(), false);
+  }
+  /** Do lugar da janela até o botãozinho do canto, ou de volta. */
+  function fly(open) {
+    const p = popup.getBoundingClientRect(), b = $('popup-tab').getBoundingClientRect();
+    const small = { transform: `translate(${b.left + b.width / 2 - p.left - p.width / 2}px, ${b.top + b.height / 2 - p.top - p.height / 2}px) scale(.12)`, opacity: 0 }, normal = { transform: 'none', opacity: 1 };
+    return popup.animate(open ? [small, normal] : [normal, small], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' }).finished.catch(() => {});
+  }
+  async function minimize() {
+    $('popup-tab').hidden = false;
+    await fly(false);
+    keepPlace();
+    popup.hidden = true; // continua carregada, para voltar onde estava
+  }
+  function restore() {
+    popup.hidden = false;
+    if (prefs.window) placeWindow(prefs.window, false);
+    fly(true);
+    $('popup-tab').hidden = true;
+    backToPlace();
+  }
+  // Escondida, a página da janelinha perde a rolagem.
+  let place = 0;
+  const keepPlace = () => { if (frame && !popup.hidden) place = frame.contentWindow.scrollY; };
+  const backToPlace = () => { if (frame && !popup.hidden) requestAnimationFrame(() => frame?.contentWindow.scrollTo(0, place)); };
+  const windowSize = () => prefs.window ?? { w: Math.min(820, board.clientWidth * 0.72), h: Math.min(680, board.clientHeight * 0.8) };
+  function openWindow(x, y) {
+    const { w, h } = windowSize();
+    if (!$('popup-tab').hidden && x === undefined) return restore();
+    const fresh = popup.hidden;
+    popup.hidden = false;
+    $('popup-tab').hidden = true;
+    maximize(false);
+    placeWindow({ w, h, x: x ?? prefs.window?.x ?? board.clientWidth - w - 24, y: y ?? prefs.window?.y ?? 24 });
+    if (!frame) {
+      frame = el('iframe', { src: '/?janela', title: 'Bookmarks' });
+      popup.querySelector('.popup-body').append(frame);
+    }
+    closePanel();
+    if (fresh) popup.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  }
+  $('popup-min').onclick = minimize;
+  $('popup-tab').onclick = restore;
+  $('popup-max').onclick = () => maximize(!full);
+  $('popup-close').onclick = () => { popup.hidden = true; frame?.remove(); frame = null; dropCarried(); };
+  popup.querySelector('.popup-head').ondblclick = (e) => { if (!e.target.closest('button')) maximize(!full); };
+  $('open-window').onclick = () => { document.body.classList.remove('menu-open'); if (popup.hidden) openWindow(); };
+  popup.addEventListener('pointerdown', (e) => {
+    if (e.button || e.target.closest('button')) return;
+    const from = { x: popup.offsetLeft, y: popup.offsetTop, w: popup.offsetWidth, h: popup.offsetHeight }, side = e.target.dataset.size;
+    if (!side && !e.target.closest('.popup-head')) return;
+    e.preventDefault();
+    drag(e, { quiet: true, start() {
+      if (!full) return;
+      // Puxar a janela maximizada volta ela ao tamanho de antes, embaixo do mouse.
+      const r = $('workspace').getBoundingClientRect(), k = (e.clientX - r.left) / r.width;
+      maximize(false);
+      Object.assign(from, { w: popup.offsetWidth, h: popup.offsetHeight, x: e.clientX - r.left - popup.offsetWidth * k, y: 0 });
+    }, move(ev) {
+      const dx = ev.clientX - e.clientX, dy = ev.clientY - e.clientY;
+      if (!side) return placeWindow({ ...from, x: from.x + dx, y: from.y + dy }, false);
+      const b = { ...from };
+      if (side.includes('e')) b.w = clamp(from.w + dx, MIN_WINDOW[0], $('workspace').clientWidth - from.x - 12);
+      if (side.includes('s')) b.h = clamp(from.h + dy, MIN_WINDOW[1], $('workspace').clientHeight - from.y - 12);
+      if (side.includes('w')) { b.w = clamp(from.w - dx, MIN_WINDOW[0], from.x + from.w - 12); b.x = from.x + from.w - b.w; }
+      if (side.includes('n')) { b.h = clamp(from.h - dy, MIN_WINDOW[1], from.y + from.h - 12); b.y = from.y + from.h - b.h; }
+      placeWindow(b, false);
+    }, end: () => placeWindow({ x: popup.offsetLeft, y: popup.offsetTop, w: popup.offsetWidth, h: popup.offsetHeight }) });
+  });
+  new ResizeObserver(() => { if (on && !popup.hidden && prefs.window) placeWindow(prefs.window, false); }).observe($('workspace'));
+  /** Puxando a chave "Bookmarks": a janela vai junto com o mouse, pequena na barra e do tamanho real em cima do quadro. */
+  function grabWindow(e) {
+    let ghost;
+    const { w, h } = windowSize();
+    const inside = (ev) => ev.clientX > board.getBoundingClientRect().left;
+    drag(e, {
+      quiet: true,
+      start() {
+        ghost = el('div', { className: 'popup-ghost' }, el('div', { className: 'popup-head' }, icon('bookmark'), el('b', { textContent: 'Bookmarks' })));
+        Object.assign(ghost.style, { width: `${w}px`, height: `${h}px` });
+        document.body.append(ghost);
+      },
+      move(ev) {
+        Object.assign(ghost.style, { left: `${ev.clientX - w / 2}px`, top: `${ev.clientY - 20}px` });
+        ghost.classList.toggle('over', inside(ev));
+      },
+      end(ev) {
+        ghost.remove();
+        if (ev.type !== 'pointerup' && ev.type !== 'pointermove') return;
+        if (!inside(ev)) return;
+        const r = $('workspace').getBoundingClientRect();
+        document.body.classList.remove('menu-open');
+        openWindow(ev.clientX - w / 2 - r.left, ev.clientY - 20 - r.top);
+      },
+    });
+  }
+  /** Do lugar do mouse dentro da janelinha para o lugar dele na tela. */
+  let pulled = null, inBar = false;
+  const outOfWindow = (x, y) => {
+    const f = frame.getBoundingClientRect(), p = popup.getBoundingClientRect();
+    const at0 = { clientX: f.left + x, clientY: f.top + y };
+    // Maximizada não tem "fora": basta puxar o post um pouco, e a janela fica transparente para mostrar o quadro.
+    if (full) return { ...at0, out: !inBar && Math.hypot(x - pulled.x, y - pulled.y) > 70 };
+    return { ...at0, out: at0.clientX < p.left || at0.clientX > p.right || at0.clientY < p.top || at0.clientY > p.bottom };
+  };
+  const onBoard = (p) => { const r = board.getBoundingClientRect(); return p.clientX > r.left && p.clientX < r.right && p.clientY > r.top && p.clientY < r.bottom; };
+  function dropCarried() { carried?.remove(); carried = null; popup.classList.remove('faded'); }
+  window.bookmarksHost = {
+    feed,
+    nudge,
+    over(post, x, y, onSections) {
+      pulled ??= { x, y };
+      inBar = onSections;
+      const p = outOfWindow(x, y);
+      if (!p.out) { dropCarried(); return false; }
+      if (!carried) {
+        carried = el('div', { className: 'ghost-post' }, el('b', { textContent: post.author?.name ?? t('Post do X') }), el('span', { textContent: post.summary || post.text }));
+        document.body.append(carried);
+        popup.classList.add('faded');
+      }
+      carried.style.transform = `translate(${p.clientX - 115}px, ${p.clientY - 24}px)`;
+      carried.style.opacity = onBoard(p) ? 1 : 0.6;
+      return true;
+    },
+    drop(post, x, y, commit) {
+      pulled ??= { x, y };
+      const p = outOfWindow(x, y);
+      pulled = null;
+      dropCarried();
+      if (!p.out) return false;
+      if (commit && current && onBoard(p)) { stopEditing(); addTweet(post, at(p)); window.focus(); }
+      return true;
+    },
+    place(post) { if (!current) return; stopEditing(); placeInMiddle(post); toast(t('Foi para o quadro {name}', { name: current.name })); },
+  };
+
   // ---------- botões fixos ----------
   $('zoom-in').onclick = () => zoomTo(view.z * 1.25);
   $('zoom-out').onclick = () => zoomTo(view.z / 1.25);
@@ -1351,6 +1513,10 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
   return {
     boards: load,
     newBoard,
+    grabWindow,
+    keepPlace,
+    /** Avisa a janelinha que algo mudou no app. */
+    nudge: () => frame?.contentWindow?.bookmarksNudge?.(),
     send,
     /** Entra ou sai do Workspace. */
     async show(value) {
@@ -1359,6 +1525,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
       renderTools();
       await load();
       if (!on) return;
+      backToPlace();
       if (!current) await openBoard(boards.find((b) => b.id === prefs.board) ?? boards[0] ?? await newBoard(t('Quadro {n}', { n: 1 })));
       else { applyView(); renderAll(); }
       renderBoards();
@@ -1366,6 +1533,6 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     /** Os salvos mudaram: atualiza a lista da esquerda. */
     sync: () => renderPicker(),
     /** A língua mudou. */
-    refresh() { if (!on) return; renderTools(); renderBoards(); renderPicker(); renderState(); renderBar(); closeThread(); },
+    refresh() { frame?.contentWindow.location.reload(); if (!on) return; renderTools(); renderBoards(); renderPicker(); renderState(); renderBar(); closeThread(); },
   };
 }

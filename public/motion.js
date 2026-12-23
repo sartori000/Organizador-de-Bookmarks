@@ -181,6 +181,8 @@ export function makeDraggable(parent, { handle, target, scroller, start, has, dr
   }
   function follow() {
     const { x, y, item } = drag;
+    const outside = item.outside?.(x, y); // saiu da janelinha: quem mostra o post é o quadro
+    item.ghost.style.visibility = outside ? 'hidden' : '';
     item.ghost.style.transform = `translate(${x + 14}px, ${y + 12}px) rotate(-2deg) scale(${drag.over ? 0.86 : 1})`;
   }
   // Perto do topo ou do fim da barra, ela rola sozinha para alcançar as outras seções.
@@ -214,13 +216,14 @@ export function makeDraggable(parent, { handle, target, scroller, start, has, dr
   async function finish(commit) {
     if (!drag) return;
     clearTimeout(drag.timer);
-    const { moving, item, over, card } = drag;
+    const { moving, item, over, card, x, y } = drag;
     drag = null;
     if (!moving) return;
     document.body.classList.remove('carrying');
     card.classList.remove('lifted');
     over?.classList.remove('over', 'has');
     const { ghost } = item;
+    if (item.release?.(x, y, commit)) { ghost.remove(); item.end(); return; }
     const from = ghost.style.transform;
     if (commit && over) {
       // O post encolhe para dentro da seção.
@@ -238,7 +241,7 @@ export function makeDraggable(parent, { handle, target, scroller, start, has, dr
   parent.addEventListener('pointerdown', (e) => {
     swallow = false;
     const grabbed = e.target.closest(handle);
-    if (!grabbed || e.button || e.target.closest('a, button:not(.bar)')) return;
+    if (!grabbed || e.button || e.target.closest('a, button:not(.bar), .note')) return;
     drag = { handle: grabbed, id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, touch: e.pointerType === 'touch' };
     if (drag.touch) drag.timer = setTimeout(() => drag && begin(), 300); // no toque precisa segurar, para não brigar com a rolagem
   });

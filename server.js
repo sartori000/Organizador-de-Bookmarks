@@ -9,6 +9,7 @@ import { Store } from './lib/store.js';
 import { XClient } from './lib/x.js';
 import { Worker } from './lib/worker.js';
 import { searchPosts } from './lib/gemini.js';
+import { Boards } from './lib/boards.js';
 import { translate } from './public/i18n.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -16,7 +17,9 @@ const { version } = JSON.parse(await fs.readFile(path.join(ROOT, 'package.json')
 const PORT = Number(process.env.PORT ?? 4173);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 // Os dados e as chaves ficam na pasta do usuário, nunca junto do programa: dá para mandar o app para outra pessoa sem levar nada.
-const store = new Store(process.env.DATA_DIR ?? path.join(os.homedir(), '.salvos'));
+const DATA = process.env.DATA_DIR ?? path.join(os.homedir(), '.salvos');
+const store = new Store(DATA);
+const boards = new Boards(DATA);
 const DESKTOP = Boolean(process.env.SALVOS_DESKTOP); // rodando dentro da janela do aplicativo
 export const events = new EventEmitter();
 export const check = { status: null }; // o botão "Buscar atualizações": checking, latest, found ou offline
@@ -35,6 +38,8 @@ const FILES = {
   '/versions.js': ['versions.js', 'text/javascript'],
   '/embeds.js': ['embeds.js', 'text/javascript'],
   '/motion.js': ['motion.js', 'text/javascript'],
+  '/workspace.js': ['workspace.js', 'text/javascript'],
+  '/lines.js': ['lines.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
   '/geist.woff2': ['geist.woff2', 'font/woff2'],
 };
@@ -97,6 +102,11 @@ const actions = {
   '/api/statuses/color': (b) => { store.setStatusColor(b.id, b.color); store.save(); },
   '/api/notes/save': (b) => { store.saveNote(b.post, b.note); store.save(); },
   '/api/notes/remove': (b) => { store.removeNote(b.id); store.save(); },
+  '/api/boards/add': (b) => ({ board: boards.add(b.name, b.from) }),
+  '/api/boards/rename': (b) => { boards.rename(b.id, b.name); return {}; },
+  '/api/boards/remove': (b) => { boards.remove(b.id); return {}; },
+  '/api/boards/restore': (b) => ({ board: boards.restore(b.id) }),
+  '/api/boards/change': (b) => { boards.change(b.id, b.set, b.remove); return {}; },
   '/api/posts/favorite': (b) => { store.setFavorite(b.id, b.favorite); store.save(); },
   '/api/posts/sections': (b) => { store.setPostSections(b.id, b.sections); store.save(); },
 };
@@ -115,11 +125,11 @@ function send(res, status, type, body) {
 const goodbye = (error) => `<!doctype html><html lang="${store.lang}"><meta charset="utf-8"><title>Bookmarks</title><link rel="stylesheet" href="/style.css"><body class="goodbye"><main><h1>${text(error ? 'Não deu para entrar' : 'Tudo certo!')}</h1><p>${error ? text(error).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`) : text('Sua conta foi conectada.')} ${text('Pode fechar esta aba e voltar para o Bookmarks.')}</p></main></body></html>`;
 const json = (res, status, value) => send(res, status, 'application/json', JSON.stringify(value));
 
-async function readJson(req) {
+async function readJson(req, limit = 100_000) {
   let raw = '';
   for await (const chunk of req) {
     raw += chunk;
-    if (raw.length > 100_000) throw new Error('Pedido grande demais.');
+    if (raw.length > limit) throw new Error('Pedido grande demais.');
   }
   const value = JSON.parse(raw || '{}');
   if (!value || typeof value !== 'object') throw new Error('Pedido inválido.');
@@ -139,13 +149,14 @@ const server = http.createServer(async (req, res) => {
       if (req.headers.origin !== ORIGIN) return json(res, 403, { error: 'Origem não permitida.' });
       if (!Object.hasOwn(actions, url.pathname)) return json(res, 404, { error: 'Não encontrado.' });
       try {
-        const result = await actions[url.pathname](await readJson(req));
+        const result = await actions[url.pathname](await readJson(req, url.pathname === '/api/boards/change' ? 20_000_000 : undefined));
         return json(res, 200, result ?? publicState());
       } catch (err) {
         return json(res, 400, { error: err.message });
       }
     }
     if (url.pathname === '/api/state') return json(res, 200, publicState(Number(url.searchParams.get('rev'))));
+    if (url.pathname === '/api/boards') return json(res, 200, { boards: boards.list });
     if (url.pathname === '/login') {
       res.writeHead(302, { location: store.config.xClientId ? x.loginUrl() : '/' });
       return res.end();

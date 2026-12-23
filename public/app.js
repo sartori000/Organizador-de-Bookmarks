@@ -1,6 +1,7 @@
 import { createEmbeds, knownHeight } from '/embeds.js';
 import { t, locale, language, setLanguage, LANGS } from '/i18n.js';
 import { VERSIONS } from '/versions.js';
+import { createWorkspace } from '/workspace.js';
 import { leave, flip, swap, rise, makeSortable, makeDraggable } from '/motion.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,7 @@ const ui = {
   authorSort: ['asc', 'name'].includes(saved.authorSort) ? saved.authorSort : 'desc',
   authorsShown: AUTHORS_STEP,
   tab: 'recent', section: 'all', author: null, status: null, folder: null, seed: Math.random(), notes: false, media: 'all',
+  mode: 'feed', // ou 'workspace'
   refSeed: Number(localStorage.getItem('refSeed')) || Math.random(), // a ordem das Referências, que só muda ao clicar de novo na aba
 };
 const inFolders = () => ui.tab === 'folders' && !ui.folder; // a aba Resumos com as pastas fechadas
@@ -71,6 +73,7 @@ function update(next) {
   if (!fresh) return;
   renderSidebar();
   if (first) { renderHeader(); show(); } else refreshList();
+  workspace.sync();
 }
 
 // ---------- barra lateral ----------
@@ -448,6 +451,7 @@ function changed() {
   show();
 }
 function show() {
+  if (ui.mode !== 'feed') { away.stale = true; return; } // a grade está escondida: refaz quando a pessoa voltar
   swap($('grid'), () => {
     list = buildList();
     scrollTo(0, 0);
@@ -457,7 +461,7 @@ function show() {
 
 /** Os dados mudaram: mexe só no que mudou, sem recarregar os outros posts. */
 function refreshList() {
-  if (swap.running) return; // a lista nova já vai nascer com os dados atuais
+  if (swap.running || ui.mode !== 'feed') return; // a lista nova já vai nascer com os dados atuais
   if (ui.folder) ui.folder = state.folders.find((f) => f.id === ui.folder.id) ?? ui.folder;
   if (inFolders()) { if (!folderSort.active() && folderKey() !== shownFolders) { buildList(); renderFolders(); } return; }
   const next = buildList();
@@ -527,7 +531,7 @@ function place() {
   card.start();
 }
 function fill() {
-  if (!columns.length) return;
+  if (!columns.length || ui.mode !== 'feed') return;
   const limit = scrollY + innerHeight + 1400;
   const top = $('grid').offsetTop;
   let guard = BATCH * 5;
@@ -563,7 +567,8 @@ function guessHeight(post, width) {
   return Math.round(205 + lines * 23 + (post.media ? (width - 34) * 0.62 + 12 : 0));
 }
 
-function createItem(post, many) {
+/** O lugar do tweet de verdade, com o que aparece enquanto ele carrega e a cópia em texto. */
+function embedBox(post) {
   const line = (width) => { const i = el('i'); i.style.width = width; return i; };
   const skeleton = el('div', { className: 'skeleton' },
     el('div', { className: 'who' }, el('i', { className: 'face' }), el('div', {}, line('62%'), line('40%'))),
@@ -577,7 +582,11 @@ function createItem(post, many) {
     el('p', { textContent: post.text }));
   const box = el('div', { className: 'embed' }, skeleton, ghost);
   box.dataset.id = post.id;
+  return box;
+}
 
+function createItem(post, many) {
+  const box = embedBox(post);
   const title = el('p');
   const tags = el('div', { className: 'tags' });
   const tool = (name, label, kind = 'button') => { const b = el(kind, { className: 'icon', title: label }, icon(name)); b.setAttribute('aria-label', label); return b; };
@@ -585,11 +594,13 @@ function createItem(post, many) {
   const status = tool('flask', '');
   const reference = tool('image', '');
   const move = tool('folder', t('Mudar seção'));
+  const pin = tool('board', t('Levar para um quadro'));
+  pin.onclick = () => openBoardMenu(pin, post);
   const open = tool('out', t('Abrir no X'), 'a');
   Object.assign(open, { target: '_blank', rel: 'noopener noreferrer', href: `https://x.com/${post.author?.handle ?? 'i'}/status/${post.id}` });
   const remove = tool('close', t('Tirar dos salvos'));
   const grip = el('span', { className: 'grip', title: t('Segure e arraste até uma seção') }, icon('grip'));
-  const under = el('div', { className: 'under' }, title, el('div', { className: 'row' }, grip, tags, el('div', { className: 'tools' }, star, reference, status, move, open, remove)));
+  const under = el('div', { className: 'under' }, title, el('div', { className: 'row' }, grip, tags, el('div', { className: 'tools' }, star, reference, status, move, pin, open, remove)));
 
   const node = el('div', { className: 'item' });
   const bar = many && el('button', { className: 'bar' }, el('b', { textContent: post.author?.name ?? 'Post' }), el('span', { textContent: post.text.replace(/\s+/g, ' ').trim() || t('(sem texto)') }));
@@ -690,7 +701,7 @@ function setView(change) {
 // ---------- rolagem ----------
 // A rolagem é a normal do Windows. Quando a barra da esquerda chega no fim, ela para ali e não empurra o feed
 // (overscroll-behavior em style.css). Só corrige o caso em que o Windows ainda manda a rolagem para onde o mouse estava antes.
-const PANELS = '.side-scroll, .versions, #manage-list';
+const PANELS = '.side-scroll, #board, .board-panel, #board-thread, .versions, #manage-list';
 addEventListener('wheel', (e) => {
   if (e.ctrlKey || !(e.target instanceof Element)) return;
   const under = document.elementFromPoint(e.clientX, e.clientY);
@@ -920,6 +931,23 @@ function openStatusMenu(button, p) {
     ...state.statuses.map((s, i) => option(s.id, s.name, dot(statusColor(s, i)))),
     ...(p.status ? [option(null, t('Tirar o status'), icon('close'))] : []),
     el('button', { className: 'more', onclick: () => { menu.hidePopover(); openManage('statuses'); } }, icon('gear'), el('span', { textContent: t('Configurar status') })));
+  showMenu(button);
+}
+async function openBoardMenu(button, p) {
+  const menu = $('status-menu');
+  let boards;
+  try { boards = await workspace.boards(); } catch (err) { return toast(err.message); }
+  const send = (find) => async () => {
+    menu.hidePopover();
+    try { const board = await find(); if (board) await workspace.send(state.posts.find((x) => x.id === p.id) ?? p, board); } catch (err) { toast(err.message); }
+  };
+  menu.replaceChildren(
+    ...boards.map((b) => el('button', { onclick: send(() => b) }, icon('board'), el('span', { textContent: b.name }))),
+    el('button', { className: 'more', onclick: send(async () => { const name = await ask(t('Nome do novo quadro'), t('Quadro {n}', { n: boards.length + 1 })); return name && workspace.newBoard(name); }) }, icon('plus'), el('span', { textContent: t('+ Novo quadro').replace('+ ', '') })));
+  showMenu(button);
+}
+function showMenu(button) {
+  const menu = $('status-menu');
   menu.showPopover();
   const at = button.getBoundingClientRect();
   const fits = at.bottom + 8 + menu.offsetHeight < innerHeight;
@@ -1053,6 +1081,31 @@ async function addSection() {
   if (name) act('/api/sections/add', { name });
 }
 
+// ---------- Bookmarks | Workspace ----------
+const away = { y: 0, stale: false }; // onde o feed estava quando a pessoa foi para o Workspace
+const workspace = createWorkspace({ get: () => state, el, icon, api, toast, ask, plain, number, embedBox, guessHeight, enter: () => setMode('workspace') });
+async function setMode(mode) {
+  if (mode === ui.mode) return;
+  const change = () => {
+    ui.mode = mode;
+    localStorage.setItem('mode', mode);
+    document.body.classList.toggle('in-workspace', mode === 'workspace');
+    document.body.classList.remove('menu-open');
+    for (const b of $('mode').children) b.setAttribute('aria-pressed', b.dataset.mode === mode);
+  };
+  if (mode === 'workspace') {
+    away.y = scrollY;
+    change();
+    try { await workspace.show(true); } catch (err) { toast(err.message); }
+    return;
+  }
+  change();
+  await workspace.show(false);
+  renderHeader();
+  if (away.stale || !columns.length) { away.stale = false; show(); } else { scrollTo(0, away.y); refreshList(); fill(); }
+}
+for (const b of $('mode').children) b.onclick = () => setMode(b.dataset.mode);
+
 // ---------- eventos ----------
 let searchTimer;
 let similarTimer;
@@ -1103,7 +1156,7 @@ $('refresh').onclick = () => act('/api/sync', { force: true });
 $('view').onclick = () => setView({ view: ui.view === 'gallery' ? 'feed' : 'gallery' });
 $('fewer').onclick = () => setView({ columns: galleryColumns() - 1 });
 $('more-cols').onclick = () => setView({ columns: galleryColumns() + 1 });
-$('open-menu').onclick = () => document.body.classList.add('menu-open');
+for (const id of ['open-menu', 'board-menu']) $(id).onclick = () => document.body.classList.add('menu-open');
 $('scrim').onclick = () => document.body.classList.remove('menu-open');
 $('open-setup').onclick = () => { showPane('settings'); $('setup').showModal(); };
 $('language').append(...Object.entries(LANGS).map(([id, name]) => { const b = el('button', { type: 'button', textContent: name, lang: id, onclick: () => changeLanguage(id) }); b.dataset.lang = id; return b; }));
@@ -1115,6 +1168,7 @@ async function changeLanguage(id) {
   renderVersions();
   renderHeader();
   show();
+  workspace.refresh();
   clearTimeout(polling);
   poll();
 }
@@ -1193,7 +1247,7 @@ addEventListener('scroll', () => requestAnimationFrame(fill), { passive: true })
 let lastWidth = 0;
 let resizeTimer;
 new ResizeObserver(() => {
-  if (!state || gridWidth() === lastWidth) return;
+  if (!state || ui.mode !== 'feed' || gridWidth() === lastWidth) return;
   lastWidth = gridWidth();
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => { renderHeader(); if (columns.length && columnCount() !== columns.length) renderKeeping(); }, 150);
@@ -1219,5 +1273,6 @@ if (state) {
   localStorage.setItem('version', state.version);
   if (before !== state.version) toast(t('Bookmarks atualizado para a versão {n}', { n: state.version }), t('Ver o que mudou'), () => { showPane('history'); $('setup').showModal(); }, 15_000);
 }
+if (state && localStorage.getItem('mode') === 'workspace') await setMode('workspace');
 if (state && (!state.connected || !state.hasGemini)) $('setup').showModal();
 poll();

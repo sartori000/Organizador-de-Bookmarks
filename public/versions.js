@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.1.2',
+    date: '2026-12-22',
+    pt: ['Workspace: quadros infinitos para organizar os seus salvos, na chave em cima das Seções.', 'Arraste posts para o quadro, ou mande direto do feed pelo novo botão embaixo de cada um.', 'Setas de um item para o outro, retas, curvas ou em cotovelo, com grossura, pontas e texto.', 'Notas, textos, formas, molduras, caneta, adesivos e comentários.'],
+    en: ['Workspace: infinite boards to organize your bookmarks, on the switch above Sections.', 'Drag posts onto the board, or send them straight from the feed with the new button below each one.', 'Arrows between items, straight, curved or elbowed, with thickness, tips and text.', 'Notes, text, shapes, frames, pen, stickers and comments.'],
+    es: ['Workspace: tableros infinitos para organizar tus guardados, en el interruptor encima de Secciones.', 'Arrastra posts al tablero, o envíalos desde el feed con el nuevo botón debajo de cada uno.', 'Flechas entre elementos, rectas, curvas o en codo, con grosor, puntas y texto.', 'Notas, textos, formas, marcos, lápiz, pegatinas y comentarios.'],
+  },
+  {
     version: '1.1.1',
     date: '2026-12-22',
     pt: ['Autores em ordem de mais salvos, menos salvos ou alfabética, com botão para mostrar mais.'],

@@ -7,7 +7,6 @@ const UNMOUNT = 2600; // distância para descarregar
 const PARALLEL = 6;   // embeds baixando ao mesmo tempo
 const PATIENCE = 12_000; // sem resposta do X depois disso, mostra a cópia em texto
 
-const frames = new Map(); // janela do iframe -> { box, id }
 let heights = {};
 try { heights = JSON.parse(localStorage.getItem('alturas')) ?? {}; } catch {}
 let saveTimer;
@@ -25,7 +24,9 @@ function remember(id, width, height) {
 
 export const knownHeight = (id, width) => heights[bucket(width)]?.[id];
 
-export function createEmbeds(onResize) {
+/** No feed, quem decide o que carregar é a rolagem. No Workspace (onBoard), é o quadro, com only(). */
+export function createEmbeds(onResize, { onBoard = false } = {}) {
+  const frames = new Map(); // janela do iframe -> { box, id }
   const wanted = new Set();  // perto da tela, esperando a vez
   const loading = new Map(); // baixando -> prazo para liberar a vaga
   let timer;
@@ -41,7 +42,7 @@ export function createEmbeds(onResize) {
 
   /** Preenche as vagas, sempre com os posts mais próximos do centro da tela. */
   function next() {
-    const distance = (box) => { const b = box.getBoundingClientRect(); return Math.abs((b.top + b.bottom) / 2 - innerHeight / 2); };
+    const distance = (box) => { const b = box.getBoundingClientRect(); const y = (b.top + b.bottom) / 2 - innerHeight / 2; return onBoard ? Math.hypot((b.left + b.right) / 2 - innerWidth / 2, y) : Math.abs(y); };
     const queue = [...wanted].filter((b) => b.isConnected).sort((a, b) => distance(a) - distance(b));
     for (const box of queue.slice(0, Math.max(0, PARALLEL - loading.size))) {
       wanted.delete(box);
@@ -80,7 +81,7 @@ export function createEmbeds(onResize) {
   function fallback(box) {
     box.classList.add('fallback');
     box.style.height = '';
-    onResize();
+    onResize(box);
   }
 
   function unmount(box) {
@@ -89,6 +90,7 @@ export function createEmbeds(onResize) {
     frames.delete(frame.contentWindow);
     frame.remove();
     box.classList.remove('ready');
+    if (onBoard) box.classList.add('fallback'); // no quadro, o tweet que descarrega mostra a cópia em texto
     done(box);
   }
 
@@ -121,13 +123,21 @@ export function createEmbeds(onResize) {
       box.classList.remove('fallback');
       if (box.style.height !== `${height}px`) {
         box.style.height = `${height}px`;
-        remember(id, box.offsetWidth, height);
-        onResize();
+        if (!onBoard) remember(id, box.offsetWidth, height);
+        onResize(box);
       }
     }
   });
 
   return {
+    /** Deixa carregados só estes, na ordem de quem está mais perto. */
+    only(boxes) {
+      const keep = new Set(boxes);
+      for (const { box } of [...frames.values()]) if (!keep.has(box)) unmount(box);
+      wanted.clear();
+      for (const box of boxes) if (!box.querySelector('iframe')) wanted.add(box);
+      next();
+    },
     watch(card, boxes) { far.observe(card); boxes.forEach((b) => near.observe(b)); },
     clear() {
       near.disconnect();

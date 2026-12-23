@@ -2,7 +2,8 @@
 import { t, locale } from '/i18n.js';
 import { createEmbeds } from '/embeds.js';
 import { createAsk } from '/ask.js';
-import { COLUMN, arrange } from '/plan.js';
+import { COLUMN, arrange, shelve } from '/plan.js';
+import { drawChart, kindsFor, toText, fromText } from '/charts.js';
 import { SIDES, SHAPES, anchor, connect, route, head, shapePath, strokePath } from '/lines.js';
 
 const TWEET = 400;       // largura em que o tweet é desenhado; o tamanho no quadro é zoom em cima disso
@@ -10,6 +11,7 @@ const LIVE_TWEETS = 30;  // tweets de verdade ao mesmo tempo; os mais longe do c
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
 const FILE_WIDTH = 300;  // cartão de PDF e outros arquivos
+const MOST_TOGETHER = 24; // posts que entram de uma vez quando se solta um resumo, uma seção ou um autor
 const FOOT = 80;         // embaixo fica a barra da IA
 const GRID = 24;
 const FAR_ZOOM = 0.2;    // daqui para longe não dá para ler: não carrega tweets novos
@@ -199,6 +201,7 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     draw: (node) => node.append(s('svg', {}, s('path', { class: 'grab' }), s('path', { class: 'ink' }))),
     line: (node) => node.append(s('svg', {}, s('path', { class: 'grab' }), s('path', { class: 'ink' }), s('path', { class: 'head' }), s('path', { class: 'head' })), writable('label')),
     comment: (node) => node.append(icon('comment'), el('b')),
+    chart() {},
     file(node, item) {
       const src = `/files/${item.file}`;
       node.dataset.kind = item.kind;
@@ -242,6 +245,13 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
       text.style.fontWeight = item.bold ? 700 : 500;
       text.style.textAlign = item.align ?? 'center';
       fitNote(text, item);
+    },
+    chart(node, item) {
+      // Refaz o desenho só quando algo dele mudou: mover não conta.
+      const { x, y, z, h, ...rest } = item, key = JSON.stringify([rest, item.kind === 'table' ? 0 : h, locale()]);
+      if (node.drawn === key) return;
+      node.drawn = key;
+      drawChart(node, item, { el, other: t('Outros') });
     },
     file(node, item) { node.style.setProperty('--k', item.w / FILE_WIDTH); },
     text(node, item) {
@@ -996,6 +1006,25 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
         color('Cor da borda', first.stroke, COLORS, ['shape'], 'stroke');
         parts.push(thickness(['shape'], 16));
       }
+      if (only === 'chart' && free.length === 1) {
+        if (kindsFor(first).length) parts.push(tool0('chart', 'Trocar o tipo de gráfico', (b) => openPanel(b, () => [options(kindsFor(first), first.kind, (kind) => { if (kind !== 'table' && first.kind === 'table') first.h = 350; first.kind = kind; paint(first); commit(); renderOverlay(); }, (kind) => el('span', { textContent: t(kindsFor(first).find(([k]) => k === kind)[1]) }))])));
+        parts.push(tool0('text', 'Editar os números', (b) => openPanel(b, () => {
+          const area = el('textarea', { className: 'numbers', value: toText(first), spellcheck: false }), title = el('input', { type: 'search', value: first.title });
+          title.setAttribute('aria-label', t('Título'));
+          area.setAttribute('aria-label', t('Editar os números'));
+          const save = el('button', { className: 'solid', textContent: t('Salvar'), onclick: () => {
+            const data = fromText(first, area.value);
+            if (!data) return toast('Não entendi. Escreva um item por linha, com ponto e vírgula antes de cada número.');
+            Object.assign(first, data, { title: title.value.trim(), note: '' });
+            if (!first.columns && !kindsFor(first).some(([k]) => k === first.kind)) first.kind = 'bars';
+            paint(first);
+            commit();
+            closePanel();
+            renderOverlay();
+          } });
+          return [title, el('p', { textContent: t('Um item por linha. Separe com ponto e vírgula.') }), area, save];
+        })));
+      }
       if (only === 'note') color('Cor', first.color, NOTE_COLORS, ['note'], 'color');
       if (only === 'text') color('Cor', first.color, COLORS, ['text'], 'color');
       if (only === 'draw') { color('Cor', first.color, COLORS, ['draw'], 'color'); parts.push(thickness(['draw'], 60)); }
@@ -1277,8 +1306,16 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
   });
 
   // ---------- o que a IA monta ----------
-  // Azul veio dos salvos; roxo e tracejado, a IA completou.
-  const LOOK = { saved: { fill: '#15202b', stroke: '#6cb9ff', dash: 'solid' }, extra: { fill: '#251f33', stroke: '#c6a0ff', dash: 'dashed' } };
+  // Azul veio dos salvos; verde, da pesquisa na web; roxo e tracejado, a IA completou.
+  const LOOK = { saved: { fill: '#15202b', stroke: '#6cb9ff', dash: 'solid' }, web: { fill: '#17261c', stroke: '#5fd38d', dash: 'solid' }, extra: { fill: '#251f33', stroke: '#c6a0ff', dash: 'dashed' } };
+  const FROM = { salvos: 'Números dos seus salvos', web: 'Números da web', estimativa: 'Estimativa da IA, não são dados medidos', contado: 'Contado pelo app nos seus salvos' };
+  /** Um gráfico ou uma tabela da IA, do tamanho que os dados pedem. A tabela acerta a altura ao ser desenhada. */
+  function chartItem({ origin, ...chart }) {
+    const count = chart.labels?.length ?? 0, many = chart.series?.length > 1 ? 30 : 0;
+    const w = chart.columns ? clamp(chart.columns.length * 210, 420, 1080) : ['line', 'area', 'columns'].includes(chart.kind) ? clamp(count * 52, 520, 900) : 520;
+    const h = chart.kind === 'bars' ? clamp(110 + many + count * Math.max(34, 22 * chart.series.length), 220, 900) : 350 + many;
+    return { type: 'chart', ...chart, note: t(FROM[origin] ?? FROM.estimativa), w, h };
+  }
   let ready = null; // montado enquanto a pessoa estava fora do Workspace
   async function buildPlan(plan, where) {
     if (!on) {
@@ -1295,31 +1332,40 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     world.append(probe);
     const blocks = plan.blocks.map((b) => {
       const question = b.kind === 'decisao';
-      const text = question ? b.title : [b.title, b.text].filter(Boolean).join('\n');
+      const text = question ? b.title : [b.title, b.text, ...(b.sites?.length ? [t('Fonte: {name}', { name: b.sites.join(', ') })] : [])].filter(Boolean).join('\n');
       probe.dataset.kind = question ? 'diamond' : 'round';
       probe.firstChild.textContent = text;
       const h = question ? Math.max(170, probe.firstChild.offsetHeight + 110) : Math.max(84, probe.firstChild.offsetHeight + 40);
-      const tweets = b.posts.slice(0, plan.format === 'mapa' ? 1 : 2).map((id) => posts.get(id)).filter(Boolean).map((post) => { const item = tweetItem(post); return { ...item, w: COLUMN, h: (COLUMN * item.base) / TWEET }; });
+      const tweets = b.posts.slice(0, ['mapa', 'analise'].includes(plan.format) ? 1 : 2).map((id) => posts.get(id)).filter(Boolean).map((post) => { const item = tweetItem(post); return { ...item, w: COLUMN, h: (COLUMN * item.base) / TWEET }; });
       return { ...b, text, h, question, tweets };
     });
     probe.remove();
-    const spots = arrange(plan, blocks.map((b) => ({ h: b.h, posts: b.tweets.map((i) => i.h) })));
-    const build = uid(), extra = blocks.some((b) => !b.saved), solid = [...items.values()].filter((i) => i.type !== 'comment');
-    const PAD = 60, HEADER = 150;
-    const [w, h] = [Math.max(spots.w, COLUMN * 2) + PAD * 2, spots.h + HEADER + PAD * 1.5];
-    const all = solid.length ? union(solid.map(bounds)) : null;
-    const from = all ? { x: all.x + all.w + 160, y: all.y } : { x: -w / 2, y: -h / 2 };
-    const [ox, oy] = [from.x + PAD, from.y + HEADER];
+    const spots = blocks.length ? arrange(plan, blocks.map((b) => ({ h: b.h, posts: b.tweets.map((i) => i.h) }))) : { blocks: [], posts: [], heads: [], arrows: [], w: 0, h: 0 };
+    const build = uid(), origin = (b) => (b.saved ? 'saved' : b.web ? 'web' : 'extra'), kinds = new Set(blocks.map(origin)), solid = [...items.values()].filter((i) => i.type !== 'comment');
+    const PAD = 60;
     let z = top();
     const add = (item) => { Object.assign(item, { id: item.id ?? uid(), build, z: item.z ?? z++ }); items.set(item.id, item); return item; };
+    // De cima para baixo: título, legenda, resposta, gráficos e por fim os blocos. A altura de cada texto só se sabe desenhando.
+    const charts = (plan.charts ?? []).map((c) => { const item = add({ ...chartItem(c), x: 0, y: 0 }); paint(item); return item; });
+    const inner = Math.max(spots.w, charts.length > 1 ? 1070 : 0, ...charts.map((c) => c.w), COLUMN * 2);
+    const shelf = shelve(charts, inner);
+    const write = (text, more, top) => { const item = add({ type: 'text', align: 'left', free: false, color: '#ededee', bold: false, x: 0, h: 30, ...more, text, y: top, w: Math.min(inner, more.wide ?? inner) }); delete item.wide; paint(item); return item; };
+    const legend = blocks.length ? [...(kinds.size === 1 && kinds.has('saved') && (plan.charts ?? []).every((c) => ['salvos', 'contado'].includes(c.origin)) && !blocks.some((b) => b.sites?.length) ? [t('Tudo aqui veio dos seus salvos.')] : [...(kinds.has('saved') ? [t('Azul veio dos seus salvos.')] : []), ...(kinds.has('web') ? [t('Verde veio da web.')] : []), ...(kinds.has('extra') ? [t('Roxo a IA completou.')] : [])])] : [];
+    let down = 34;
+    const texts = [[plan.title, { size: 40, bold: true }, 14], [legend.join(' '), { size: 16, color: '#9aa5b1' }, 10], [plan.queries?.length ? t('Pesquisado no Google: {names}', { names: plan.queries.join(' · ') }) : '', { size: 14, color: '#7f8893', wide: 1000 }, 10], [plan.reply, { size: 22, wide: 1000 }, 10]]
+      .filter(([text]) => text).map(([text, more, after]) => { const item = write(text, more, down); down += item.h + after; return item; });
+    const HEADER = down + 26, blocksAt = HEADER + (shelf.h ? shelf.h + 50 : 0);
+    const [w, h] = [inner + PAD * 2, blocksAt + spots.h + (spots.h ? PAD * 1.5 : PAD - 40)];
+    const all = solid.length ? union(solid.map(bounds)) : null;
+    const from = all ? { x: all.x + all.w + 160, y: all.y } : { x: -w / 2, y: -h / 2 };
+    const [ox, oy] = [from.x + PAD, from.y + blocksAt];
+    for (const item of texts) { item.x = ox; item.y += from.y; }
+    charts.forEach((item, i) => { item.x = ox + shelf.spots[i].x; item.y = from.y + HEADER + shelf.spots[i].y; });
     const frame = add({ type: 'frame', text: plan.title, ...prefs.frame, fill: FRAME_FILLS[0], ...from, w, h, z: Math.max(0, ...[...items.values()].filter((i) => i.type === 'frame').map((i) => i.z)) + 1 });
-    const title = { type: 'text', align: 'left', free: false, x: ox, w: w - PAD * 2, h: 30 };
-    add({ ...title, text: plan.title, size: 40, color: '#ededee', bold: true, y: from.y + 34 });
-    add({ ...title, text: extra ? t('Azul veio dos seus salvos. Roxo a IA completou.') : t('Tudo aqui veio dos seus salvos.'), size: 16, color: '#9aa5b1', bold: false, y: from.y + 94 });
     for (const head of spots.heads) add({ type: 'text', align: 'left', free: false, text: head.text, size: 24, color: '#ededee', bold: true, x: ox + head.x, y: oy, w: COLUMN, h: 32 });
     const made = blocks.map((b, i) => {
       const { x, y, col } = spots.blocks[i];
-      const item = add({ type: 'shape', kind: b.question ? 'diamond' : 'round', ...LOOK[b.saved ? 'saved' : 'extra'], thick: ['inicio', 'fim'].includes(b.kind) ? 4 : 2, size: 16, bold: false, lead: !b.question, align: b.question ? 'center' : 'left', text: b.text, x: ox + x, y: oy + y, w: COLUMN, h: b.h, col });
+      const item = add({ type: 'shape', kind: b.question ? 'diamond' : 'round', ...LOOK[origin(b)], thick: ['inicio', 'fim'].includes(b.kind) ? 4 : 2, size: 16, bold: false, lead: !b.question, align: b.question ? 'center' : 'left', text: b.text, x: ox + x, y: oy + y, w: COLUMN, h: b.h, col });
       b.tweets.forEach((tweet, k) => add({ ...tweet, x: ox + spots.posts[i][k].x, y: oy + spots.posts[i][k].y, col }));
       return item;
     });
@@ -1329,7 +1375,38 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     select([]);
     glide([frame]);
     const used = blocks.reduce((sum, b) => sum + b.tweets.length, 0);
-    toast(plan.note || (used ? t('Pronto! Montado com {n} dos seus salvos.', { n: used }) : t('Pronto!')), t('Desfazer'), () => { if (items.has(frame.id)) { remove([...items.values()].filter((i) => i.build === build).map((i) => i.id)); } }, 9000);
+    toast(plan.note || (used && plan.format !== 'analise' ? t('Pronto! Montado com {n} dos seus salvos.', { n: used }) : t('Pronto!')), t('Desfazer'), () => { if (items.has(frame.id)) { remove([...items.values()].filter((i) => i.build === build).map((i) => i.id)); } }, 9000);
+  }
+  /** Um resumo, uma seção ou um autor solto no quadro: uma moldura com os posts dele, os mais recentes primeiro. */
+  function addGroup({ kind, id, label }, p) {
+    const { posts, folders } = get(), folder = kind === 'folder' && folders.find((f) => f.id === id);
+    const all = posts.filter((x) => (folder ? folder.posts.includes(x.id) : kind === 'section' ? x.sections.includes(id) : x.author?.handle === id));
+    if (!all.length) return toast('O que você escolheu não tem nenhum salvo dentro.');
+    const some = all.slice(0, MOST_TOGETHER), build = uid(), PAD = 40, GAP = 30, columns = clamp(Math.ceil(Math.sqrt(some.length * 1.6)), 1, 7);
+    let z = top();
+    const add = (item) => { Object.assign(item, { id: item.id ?? uid(), build, z: item.z ?? z++ }); items.set(item.id, item); return item; };
+    const wide = columns * COLUMN + (columns - 1) * GAP, from = { x: p.x - wide / 2 - PAD, y: p.y - 60 };
+    const busyBoxes = [...items.values()].filter((i) => !['line', 'comment'].includes(i.type));
+    const frame = add({ type: 'frame', text: label, fill: FRAME_FILLS[0], ...from, w: wide + PAD * 2, h: 200, z: Math.max(0, ...[...items.values()].filter((i) => i.type === 'frame').map((i) => i.z)) + 1 });
+    let down = 32;
+    for (const [text, size, bold, color] of [[label, 34, true, '#ededee'], [folder?.synopsis ?? '', 17, false, '#9aa5b1']]) if (text) { const item = add({ type: 'text', align: 'left', free: false, text, size, bold, color, x: from.x + PAD, y: from.y + down, w: wide, h: 30 }); paint(item); down += item.h + 10; }
+    const next = new Array(columns).fill(from.y + down + 18);
+    for (const post of some) {
+      const item = tweetItem(post), col = next.indexOf(Math.min(...next));
+      Object.assign(item, { w: COLUMN, h: (COLUMN * item.base) / TWEET, x: from.x + PAD + col * (COLUMN + GAP), y: next[col], col });
+      add(item);
+      next[col] += item.h + GAP;
+    }
+    frame.h = Math.max(...next) - from.y + 60;
+    // Se cair em cima de algo, vai para o primeiro lugar livre à direita.
+    let by = 0;
+    for (let hit; (hit = busyBoxes.find((o) => hits(o, { x: frame.x + by - 40, y: frame.y - 40, w: frame.w + 80, h: frame.h + 80 })));) by = hit.x + hit.w + 60 - frame.x;
+    if (by) for (const item of items.values()) if (item.build === build) item.x += by;
+    renderAll();
+    commit();
+    select([]);
+    glide([frame]);
+    if (all.length > some.length) toast(t('Coloquei os {n} mais recentes de {total}.', { n: some.length, total: number(all.length) }));
   }
   /** Um post do quadro da IA carregou com outra altura: o que está embaixo dele, na mesma coluna, acompanha. */
   function settle(item, by) {
@@ -1503,8 +1580,13 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
         document.body.classList.add('carrying');
         document.body.classList.remove('menu-open');
       },
-      move(ev) { ghost.style.transform = `translate(${ev.clientX - 115}px, ${ev.clientY - 24}px)`; ghost.style.opacity = over(ev) ? 1 : 0.75; },
-      end(ev, p) { ghost.remove(); document.body.classList.remove('carrying'); if (over(ev)) addTweet(post, p); },
+      move(ev) { ghost.style.transform = `translate(${ev.clientX - 115}px, ${ev.clientY - 24}px)`; ghost.style.opacity = over(ev) ? 1 : 0.75; assistant.glow(assistant.catches(ev)); },
+      end(ev, p) {
+        ghost.remove();
+        assistant.glow(false);
+        document.body.classList.remove('carrying');
+        if (assistant.catches(ev)) assistant.take({ kind: 'post', id: post.id, label: `${post.author?.name ?? t('Post do X')}: ${post.summary || post.text}`.slice(0, 80) }); else if (over(ev)) addTweet(post, p);
+      },
       click: () => { document.body.classList.remove('menu-open'); placeInMiddle(post); },
     });
   });
@@ -1663,31 +1745,33 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
     return { ...at0, out: at0.clientX < p.left || at0.clientX > p.right || at0.clientY < p.top || at0.clientY > p.bottom };
   };
   const onBoard = (p) => { const r = board.getBoundingClientRect(); return p.clientX > r.left && p.clientX < r.right && p.clientY > r.top && p.clientY < r.bottom; };
-  function dropCarried() { carried?.remove(); carried = null; popup.classList.remove('faded'); }
+  function dropCarried() { carried?.remove(); carried = null; popup.classList.remove('faded'); assistant.glow(false); }
   window.bookmarksHost = {
     feed,
     nudge,
-    over(post, x, y, onSections) {
+    // thing: { kind, id, label, under, post }. Um post, um resumo, uma seção ou um autor.
+    over(thing, x, y, onSections) {
       pulled ??= { x, y };
       inBar = onSections;
       const p = outOfWindow(x, y);
       if (!p.out) { dropCarried(); return false; }
       if (!carried) {
-        carried = el('div', { className: 'ghost-post' }, el('b', { textContent: post.author?.name ?? t('Post do X') }), el('span', { textContent: post.summary || post.text }));
+        carried = el('div', { className: 'ghost-post' }, el('b', { textContent: thing.label }), el('span', { textContent: thing.under }));
         document.body.append(carried);
         popup.classList.add('faded');
       }
       carried.style.transform = `translate(${p.clientX - 115}px, ${p.clientY - 24}px)`;
       carried.style.opacity = onBoard(p) ? 1 : 0.6;
+      assistant.glow(assistant.catches(p));
       return true;
     },
-    drop(post, x, y, commit) {
+    drop(thing, x, y, commit) {
       pulled ??= { x, y };
       const p = outOfWindow(x, y);
       pulled = null;
       dropCarried();
       if (!p.out) return false;
-      if (commit && current && onBoard(p)) { stopEditing(); addTweet(post, at(p)); window.focus(); }
+      if (commit && assistant.catches(p)) { window.focus(); assistant.take({ kind: thing.kind, id: thing.id, label: thing.post ? `${thing.label}: ${thing.under}`.slice(0, 80) : thing.label }); } else if (commit && current && onBoard(p)) { stopEditing(); if (thing.post) addTweet(thing.post, at(p)); else addGroup(thing, at(p)); window.focus(); }
       return true;
     },
     place(post) { if (!current) return; stopEditing(); placeInMiddle(post); toast(t('Foi para o quadro {name}', { name: current.name })); },
@@ -1707,6 +1791,8 @@ export function createWorkspace({ get, el, icon, api, toast, ask, plain, number,
   ].flatMap(([key, what]) => [el('dt', { textContent: t(key) }), el('dd', { textContent: t(what) })]))]);
   document.addEventListener('pointerdown', (e) => { if (on && !panel.hidden && !e.target.closest('#board-panel, #board-tools, #board-bar, #board-help, #ai-add')) closePanel(); });
   const assistant = createAsk({ get, el, icon, api, toast, plain, number, prefs, remember, openPanel, closePanel, here: () => current, build: buildPlan });
+
+  new ResizeObserver(() => document.body.style.setProperty('--ai', `${$('ai').offsetHeight}px`)).observe($('ai')); // os avisos ficam acima da barra
 
   return {
     boards: load,

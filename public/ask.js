@@ -1,9 +1,10 @@
 // A barra da IA, embaixo do quadro: o pedido escrito ou falado, as sugestões e o que a pessoa junta dos salvos dela.
 import { t } from '/i18n.js';
 
-const FORMATS = [['flow', 'Fluxograma: {name}', 'Monte um fluxograma sobre {name}'], ['map', 'Mapa: {name}', 'Monte um mapa sobre {name}'], ['columns', 'Ideias: {name}', 'Monte um quadro com as ideias sobre {name}, separadas por tema']];
-const TABS = [['post', 'Bookmark'], ['folder', 'Resumo'], ['section', 'Seção'], ['author', 'Autor']];
-const ICONS = { post: 'bookmark', folder: 'folder', section: 'custom', author: 'person' };
+const FORMATS = [['flow', 'Fluxograma: {name}', 'Monte um fluxograma sobre {name}'], ['map', 'Mapa: {name}', 'Monte um mapa sobre {name}'], ['chart', 'Análise: {name}', 'Faça uma análise sobre {name}'], ['columns', 'Ideias: {name}', 'Monte um quadro com as ideias sobre {name}, separadas por tema']];
+const TABS = [['post', 'Bookmark'], ['folder', 'Resumo'], ['section', 'Seção'], ['author', 'Autor'], ['web', 'Web']];
+const DEPTHS = [['', 'Sem pesquisa', 'Só os seus salvos e o que a IA já sabe'], ['rapida', 'Pesquisa rápida', 'Uma busca no Google. Leva até uns 25 segundos'], ['profunda', 'Pesquisa profunda', 'Três buscas ao mesmo tempo, cada uma por um lado do assunto. Leva até uns 35 segundos']];
+const ICONS = { post: 'bookmark', folder: 'folder', section: 'custom', author: 'person', web: 'globe' };
 const MOST = 60; // linhas da lista do botão +
 const same = (a, b) => a.kind === b.kind && a.id === b.id;
 
@@ -13,15 +14,18 @@ export function createAsk({ get, el, icon, api, toast, plain, number, prefs, rem
   let picks = [];     // { kind, id, label }
   let working = null; // AbortController do pedido em andamento
   let tab = 'post';
+  const depth = () => DEPTHS.find(([id]) => id && id === prefs.web);
+  function setDepth(id) { prefs.web = id; remember(); renderPicks(); }
 
   // ---------- sugestões, tiradas dos resumos que já existem: não gastam nada do Gemini ----------
-  let offered = '', shown = [];
+  let offered = '', shown = [], forms = [];
   function pickIdeas() {
     const { folders, sections } = get();
     const visual = new Set(sections.filter((s) => s.visual).map((s) => s.id)); // pasta de arte não vira passo a passo
     const good = folders.filter((f) => !visual.has(f.section));
     const pool = good.length >= 3 ? [...good] : [...folders];
     shown = [];
+    forms = [...FORMATS].sort(() => Math.random() - 0.5);
     while (shown.length < 3 && pool.length) shown.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   }
   function renderIdeas() {
@@ -33,7 +37,7 @@ export function createAsk({ get, el, icon, api, toast, plain, number, prefs, rem
     if (ideas.hidden) return;
     const button = (name, label, onclick) => { const b = el('button', { type: 'button', className: 'idea small', title: label, onclick }, icon(name)); b.setAttribute('aria-label', label); return b; };
     ideas.replaceChildren(...shown.map((folder, i) => {
-      const [name, label, wish] = FORMATS[i];
+      const [name, label, wish] = forms[i];
       return el('button', { type: 'button', className: `idea ${name}`, title: t(label, { name: folder.title }), onclick: () => { picks = [{ kind: 'folder', id: folder.id, label: folder.title }]; area.value = t(wish, { name: folder.title }); renderPicks(); run(); } },
         icon(name), el('span', { textContent: t(label, { name: folder.title }) }));
     }), button('refresh', t('Outras sugestões'), () => { pickIdeas(); renderIdeas(); }), button('close', t('Esconder as sugestões'), () => { prefs.noIdeas = true; remember(); renderIdeas(); }));
@@ -41,8 +45,11 @@ export function createAsk({ get, el, icon, api, toast, plain, number, prefs, rem
 
   // ---------- o que a pessoa juntou ----------
   function renderPicks() {
-    chips.hidden = !picks.length;
-    chips.replaceChildren(...picks.map((p) => {
+    const web = depth();
+    chips.hidden = !picks.length && !web;
+    const off = web && el('button', { type: 'button', title: t('Sem pesquisa'), onclick: () => setDepth('') }, icon('close'));
+    off?.setAttribute('aria-label', t('Sem pesquisa'));
+    chips.replaceChildren(...(web ? [el('span', { className: 'ai-pick web' }, icon('globe'), el('span', { textContent: t(web[1]) }), off)] : []), ...picks.map((p) => {
       const drop = el('button', { type: 'button', title: t('Tirar'), onclick: () => { picks = picks.filter((x) => !same(x, p)); renderPicks(); } }, icon('close'));
       drop.setAttribute('aria-label', `${t('Tirar')}: ${p.label}`);
       return el('span', { className: 'ai-pick' }, icon(ICONS[p.kind]), el('span', { textContent: p.label }), drop);
@@ -51,6 +58,7 @@ export function createAsk({ get, el, icon, api, toast, plain, number, prefs, rem
   }
   function choices() {
     const { posts, folders, sections } = get();
+    if (tab === 'web') return [];
     if (tab === 'folder') return folders.map((f) => ({ id: f.id, label: f.title, note: number(f.posts.length), text: `${f.title} ${f.synopsis}` }));
     if (tab === 'section') { const count = {}; for (const p of posts) for (const s of p.sections) count[s] = (count[s] ?? 0) + 1; return sections.map((s) => ({ id: s.id, label: s.name, note: number(count[s.id] ?? 0), text: s.name })).sort((a, b) => (count[b.id] ?? 0) - (count[a.id] ?? 0)); }
     if (tab === 'author') {
@@ -66,6 +74,13 @@ export function createAsk({ get, el, icon, api, toast, plain, number, prefs, rem
     search.setAttribute('aria-label', t('Procurar'));
     let all = choices();
     const fill = () => {
+      search.hidden = tab === 'web';
+      list.classList.toggle('web', tab === 'web');
+      if (tab === 'web') return list.replaceChildren(...DEPTHS.map(([id, label, about]) => {
+        const row = el('button', { type: 'button', onclick: () => { setDepth(id); fill(); } }, el('span', {}, el('b', { textContent: t(label) }), el('small', { textContent: t(about) })), icon('check'));
+        row.setAttribute('aria-pressed', (prefs.web || '') === id);
+        return row;
+      }));
       const words = plain(search.value).split(/\s+/).filter(Boolean);
       const found = all.filter((c) => words.every((w) => plain(c.text).includes(w))).slice(0, MOST);
       list.replaceChildren(...found.map((c) => {
@@ -92,6 +107,17 @@ export function createAsk({ get, el, icon, api, toast, plain, number, prefs, rem
     fill();
     return [tabs, search, list];
   }
+  /** O que foi arrastado e solto na barra entra no pedido, como se tivesse sido escolhido no +. */
+  const catches = (e) => { const r = form.getBoundingClientRect(); return !form.hidden && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom; };
+  function take(pick) {
+    if (working) return toast(t('Espere a IA terminar para juntar mais coisas.'));
+    if (picks.some((p) => same(p, pick))) return;
+    if (picks.length >= 20) return toast('Dá para juntar até 20 coisas por vez.');
+    picks = [...picks, pick];
+    renderPicks();
+    area.focus();
+  }
+
   $('ai-add').onclick = (e) => { openPanel(e.currentTarget, picker); document.querySelector('#board-panel input')?.focus(); };
 
   // ---------- voz ----------
@@ -178,12 +204,16 @@ export function createAsk({ get, el, icon, api, toast, plain, number, prefs, rem
     const mine = working = new AbortController();
     const where = here();
     const ask = { text, picks: picks.map(({ kind, id }) => ({ kind, id })) };
+    const web = depth();
     renderState();
-    say(t('Procurando nos seus salvos…'));
+    say(web ? t('Procurando nos seus salvos e na web…') : t('Procurando nos seus salvos…'));
     try {
-      const { ids } = await api('/api/assistant/find', ask, mine.signal);
-      say(ids.length ? t('Lendo {n} salvos e montando…', { n: ids.length }) : t('Não achei nada parecido nos seus salvos. Montando com o que a IA sabe…'));
-      const { plan } = await api('/api/assistant/build', { ...ask, ids }, mine.signal);
+      const topic = [text, ...picks.filter((p) => p.kind !== 'post').map((p) => p.label)].filter(Boolean).join('. ') || picks.map((p) => p.label).join('. ');
+      const [{ ids }, found] = await Promise.all([api('/api/assistant/find', ask, mine.signal), web ? api('/api/assistant/search', { text: topic, depth: web[0] }, mine.signal).catch((err) => { if (working === mine) toast(t('{error} Montei só com os seus salvos.', { error: t(err.message) }), undefined, undefined, 8000); }) : null]);
+      if (working !== mine) return;
+      say(found ? t('Lendo {n} salvos e {m} achados da web…', { n: ids.length, m: found.notes.length }) : ids.length ? t('Lendo {n} salvos e montando…', { n: ids.length }) : t('Não achei nada parecido nos seus salvos. Montando com o que a IA sabe…'));
+      const { plan } = await api('/api/assistant/build', { ...ask, ids, notes: found?.notes }, mine.signal);
+      plan.queries = found?.queries ?? [];
       if (working !== mine) return;
       area.value = '';
       area.blur(); // o Ctrl Z seguinte é do quadro, não do texto
@@ -209,5 +239,5 @@ export function createAsk({ get, el, icon, api, toast, plain, number, prefs, rem
   };
   area.onfocus = () => { if (prefs.noIdeas) { prefs.noIdeas = false; remember(); renderIdeas(); } };
 
-  return { sync: renderIdeas, refresh() { offered = ''; renderState(); }, leave() { recording?.stop(); } };
+  return { catches, take, glow: (on) => form.classList.toggle('catch', on), sync: renderIdeas, refresh() { offered = ''; renderPicks(); }, leave() { recording?.stop(); } };
 }

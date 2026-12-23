@@ -172,7 +172,7 @@ export function makeDraggable(parent, { handle, target, scroller, start, has, dr
   let swallow = false;
 
   function hover(x, y) {
-    const over = target(x, y);
+    const over = target(x, y, drag.item);
     if (over === drag.over && over?.isConnected !== false) return;
     drag.over?.classList.remove('over', 'has');
     over?.classList.add('over');
@@ -206,7 +206,7 @@ export function makeDraggable(parent, { handle, target, scroller, start, has, dr
     getSelection()?.removeAllRanges();
     parent.setPointerCapture(drag.id);
     document.body.classList.add('carrying');
-    drag.card = drag.handle.closest('article');
+    drag.card = drag.handle.closest('article') ?? drag.handle;
     drag.card.classList.add('lifted');
     document.body.append(drag.item.ghost);
     follow();
@@ -241,7 +241,8 @@ export function makeDraggable(parent, { handle, target, scroller, start, has, dr
   parent.addEventListener('pointerdown', (e) => {
     swallow = false;
     const grabbed = e.target.closest(handle);
-    if (!grabbed || e.button || e.target.closest('a, button:not(.bar), .note')) return;
+    const button = e.target.closest('a, button:not(.bar), .note');
+    if (!grabbed || e.button || (button && button !== grabbed && !grabbed.matches('.folder'))) return;
     drag = { handle: grabbed, id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, touch: e.pointerType === 'touch' };
     if (drag.touch) drag.timer = setTimeout(() => drag && begin(), 300); // no toque precisa segurar, para não brigar com a rolagem
   });

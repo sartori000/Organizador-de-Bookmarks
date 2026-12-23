@@ -153,7 +153,9 @@ function renderSidebar() {
     chip(a.name, a.count, ui.author === a.handle, only({ author: ui.author === a.handle ? null : a.handle }), a.handle)),
   ...(rest > 0 ? [el('button', { className: 'chip add', textContent: t('Mostrar mais'), title: t('Faltam {n}', { n: number(rest) }), onclick: () => { ui.authorsShown += AUTHORS_STEP * 2; renderSidebar(); } })] : []));
 }
-const sortable = makeSortable($('sections'), '.drag', (keys) => {
+// Na janelinha do Workspace nada muda de ordem: segurar uma seção, um autor ou uma pasta leva para o quadro ou para a IA.
+const still = { active: () => false };
+const sortable = host ? still : makeSortable($('sections'), '.drag', (keys) => {
   ui.sort = 'custom';
   remember();
   state.sections.sort((a, b) => keys.indexOf(a.id) - keys.indexOf(b.id));
@@ -161,13 +163,32 @@ const sortable = makeSortable($('sections'), '.drag', (keys) => {
   act('/api/sections/order', { ids: keys });
 });
 
+const postThing = (post) => ({ kind: 'post', id: post.id, post, label: post.author?.name ?? t('Post do X'), under: post.summary || post.text });
+/** O que vai no mouse quando se puxa um resumo, uma seção ou um autor para fora da janelinha. */
+function pullOut(kind, id) {
+  const count = (test) => t('{n} salvos', { n: number(state.posts.filter(test).length) });
+  const folder = kind === 'folder' && state.folders.find((f) => f.id === id), section = kind === 'section' && state.sections.find((s) => s.id === id);
+  const author = kind === 'author' && state.posts.find((p) => p.author?.handle === id)?.author;
+  if (!folder && !section && !author) return null;
+  const thing = folder ? { kind, id, label: folder.title, under: folder.synopsis } : section ? { kind, id, label: section.name, under: count((p) => p.sections.includes(id)) } : { kind, id, label: author.name, under: count((p) => p.author?.handle === id) };
+  return {
+    thing, end() {},
+    ghost: el('div', { className: 'ghost-post' }, el('b', { textContent: thing.label }), el('span', { textContent: thing.under })),
+    outside: (x, y) => host.over(thing, x, y, Boolean(document.elementFromPoint(x, y)?.closest('#sidebar'))),
+    release: (x, y, commit) => host.drop(thing, x, y, commit),
+  };
+}
+if (host) for (const [list, kind, handle] of [['sections', 'section', '.drag'], ['authors', 'author', '.chip:not(.add)']])
+  makeDraggable($(list), { handle, target: () => null, scroller: $('sections').closest('.side-scroll'), start: (node) => pullOut(kind, node.dataset.key), has: () => false, drop() {} });
+
 // Segurar um post e soltar em uma seção: ele entra nela e continua nas que já tinha.
 // Na janelinha, dá para pegar o post por qualquer lugar e levar para o quadro.
 makeDraggable($('grid'), {
-  handle: host ? '.under, .bar, .embed' : '.under, .bar',
-  target: (x, y) => document.elementFromPoint(x, y)?.closest('#sections .drag') ?? null,
+  handle: host ? '.under, .bar, .embed, .folder' : '.under, .bar',
+  target: (x, y, item) => (item?.thing ? null : document.elementFromPoint(x, y)?.closest('#sections .drag') ?? null),
   scroller: $('sections').closest('.side-scroll'),
   start(handle) {
+    if (handle.matches('.folder')) return pullOut('folder', handle.dataset.key);
     const { id } = handle.dataset;
     const post = state.posts.find((p) => p.id === id);
     if (!post) return null;
@@ -180,7 +201,7 @@ makeDraggable($('grid'), {
       post,
       ghost: el('div', { className: 'ghost-post' }, el('b', { textContent: post.author?.name ?? 'Post' }), el('span', { textContent: post.summary || post.text || t('Post sem texto') })),
       end: () => opened && document.body.classList.remove('menu-open'),
-      ...(host && { outside: (x, y) => host.over(post, x, y, Boolean(document.elementFromPoint(x, y)?.closest('#sidebar'))), release: (x, y, commit) => host.drop(post, x, y, commit) }),
+      ...(host && { outside: (x, y) => host.over(postThing(post), x, y, Boolean(document.elementFromPoint(x, y)?.closest('#sidebar'))), release: (x, y, commit) => host.drop(postThing(post), x, y, commit) }),
     };
   },
   has: ({ post }, chip) => post.sections.includes(chip.dataset.key),
@@ -419,7 +440,7 @@ function renderFolders() {
     : t('Esta seção ainda não tem posts parecidos o bastante para virar uma pasta.');
 }
 // Segurar e arrastar uma pasta muda a ordem, e ela fica assim.
-const folderSort = makeSortable($('grid'), '.folder', (ids) => {
+const folderSort = host ? still : makeSortable($('grid'), '.folder', (ids) => {
   const byId = new Map(state.folders.map((f) => [f.id, f]));
   const slots = state.folders.flatMap((f, i) => (ids.includes(f.id) ? [i] : []));
   slots.forEach((slot, k) => { state.folders[slot] = byId.get(ids[k]); });

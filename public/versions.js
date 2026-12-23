@@ -2,6 +2,13 @@
 // A primeira da lista tem que ser a mesma versão do package.json.
 export const VERSIONS = [
   {
+    version: '1.1.4',
+    date: '2026-12-23',
+    pt: ['A IA do Workspace agora faz análises, tabelas e gráficos de barras, linhas, área, pizza e rosca. Dá para trocar o tipo e editar os números.', 'Pesquisa na web no botão +: rápida ou profunda. O que veio da web aparece em verde, com o site.', 'A IA lê até 90 salvos por pedido e escolhe melhor quais têm a ver.', 'Na janelinha, dá para arrastar resumos, seções, autores e posts para o quadro ou para a IA.', 'Enquanto a IA trabalha, só o ícone de carregando gira.'],
+    en: ['The Workspace AI now makes analyses, tables and bar, line, area, pie and donut charts. You can change the type and edit the numbers.', 'Web search in the + button: quick or deep. What came from the web shows in green, with the site.', 'The AI reads up to 90 bookmarks per request and is better at picking the relevant ones.', 'In the small window, drag summaries, sections, authors and posts onto the board or the AI.', 'While the AI works, only the loading icon spins.'],
+    es: ['La IA del Workspace ahora hace análisis, tablas y gráficos de barras, líneas, área, circulares y de anillo. Puedes cambiar el tipo y editar los números.', 'Búsqueda web en el botón +: rápida o profunda. Lo que vino de la web aparece en verde, con el sitio.', 'La IA lee hasta 90 guardados por pedido y elige mejor cuáles tienen que ver.', 'En la ventanita, puedes arrastrar resúmenes, secciones, autores y posts al tablero o a la IA.', 'Mientras la IA trabaja, solo gira el icono de carga.'],
+  },
+  {
     version: '1.1.3',
     date: '2026-12-22',
     pt: ['IA no Workspace: peça um fluxograma, um mapa ou um quadro de ideias, e ela monta com base nos seus salvos.', 'Fale em vez de escrever: o texto aparece enquanto você fala.', 'O botão + junta bookmarks, resumos, seções e autores ao pedido, e as sugestões saem dos seus resumos.', 'Imagens, vídeos, PDFs e outros arquivos no quadro: arraste, cole ou use o clipe.', 'O nome do quadro é editado direto no topo, sem abrir janela.'],

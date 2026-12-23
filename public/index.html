@@ -44,6 +44,8 @@
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v2.500"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></symbol>
     <symbol id="i-clip" viewBox="0 0 24 24"><path d="m19 11.500-6.800 6.800a4.300 4.300 0 0 1-6.100-6.100l7.300-7.300a2.900 2.900 0 0 1 4.100 4.100l-7.200 7.200a1.450 1.450 0 0 1-2.050-2.050l6.150-6.150"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c2.500 2.300 3.700 5.200 3.700 8.500s-1.200 6.200-3.700 8.500c-2.500-2.300-3.700-5.200-3.700-8.500s1.200-6.200 3.700-8.500z"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8.500 16v-4M12.500 16V8M16.500 16v-6"/></symbol>
     <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8.500" r="3.700"/><path d="M4.800 19.500c.8-3.500 3.600-5.300 7.200-5.300s6.400 1.800 7.200 5.300"/></symbol>
     <symbol id="i-flow" viewBox="0 0 24 24"><rect x="3.500" y="4" width="7" height="5.500" rx="1.500"/><rect x="13.500" y="14.500" width="7" height="5.500" rx="1.500"/><path d="M7 9.500v6a2 2 0 0 0 2 2h4.500"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.500"/><circle cx="18" cy="5.500" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="18" cy="18.500" r="2"/><path d="M8.500 12H16M8 10.500c2-2.500 4-5 8-5M8 13.500c2 2.500 4 5 8 5"/></symbol>
@@ -234,7 +236,7 @@
       <form id="ai-form">
         <div id="ai-picks" hidden></div>
         <div class="ai-line">
-          <button type="button" id="ai-add" class="tool" title="Juntar algo dos seus salvos" aria-label="Juntar algo dos seus salvos"><svg><use href="#i-plus"/></svg></button>
+          <button type="button" id="ai-add" class="tool" title="Juntar algo dos seus salvos ou pesquisar na web" aria-label="Juntar algo dos seus salvos ou pesquisar na web"><svg><use href="#i-plus"/></svg></button>
           <textarea id="ai-text" rows="1" maxlength="1500" spellcheck="false" placeholder="O que vamos montar com os seus salvos?" aria-label="O que vamos montar com os seus salvos?"></textarea>
           <button type="button" id="ai-mic" class="tool" title="Falar" aria-label="Falar"><svg><use href="#i-mic"/></svg></button>
           <button id="ai-send" class="tool" title="Montar" aria-label="Montar" disabled><svg><use href="#i-up"/></svg></button>
@@ -246,7 +248,7 @@
     <div id="board-thread" class="floating" hidden></div>
     <button id="popup-tab" class="floating" title="Abrir a janela de novo" hidden><svg><use href="#i-bookmark"/></svg><b>Bookmarks</b></button>
     <div id="popup" role="region" aria-label="Seus salvos" hidden>
-      <div class="popup-head"><svg><use href="#i-bookmark"/></svg><b>Bookmarks</b><span>Arraste um post para o quadro</span>
+      <div class="popup-head"><svg><use href="#i-bookmark"/></svg><b>Bookmarks</b><span>Arraste para o quadro ou para a IA</span>
         <button id="popup-min" class="icon" title="Minimizar" aria-label="Minimizar"><svg><use href="#i-minus"/></svg></button>
         <button id="popup-max" class="icon" title="Maximizar" aria-label="Maximizar"><svg><use href="#i-maximize"/></svg></button>
         <button id="popup-close" class="icon" title="Fechar" aria-label="Fechar"><svg><use href="#i-close"/></svg></button></div>

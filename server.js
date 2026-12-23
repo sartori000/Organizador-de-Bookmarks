@@ -12,6 +12,7 @@ import { searchPosts } from './lib/gemini.js';
 import { Boards } from './lib/boards.js';
 import { Files } from './lib/files.js';
 import { findSources, planBoard } from './lib/assistant.js';
+import { searchWeb } from './lib/research.js';
 import { startVoice, hearVoice, stopVoice } from './lib/voice.js';
 import { translate } from './public/i18n.js';
 
@@ -47,6 +48,7 @@ const FILES = {
   '/workspace.js': ['workspace.js', 'text/javascript'],
   '/ask.js': ['ask.js', 'text/javascript'],
   '/plan.js': ['plan.js', 'text/javascript'],
+  '/charts.js': ['charts.js', 'text/javascript'],
   '/mic.js': ['mic.js', 'text/javascript'],
   '/lines.js': ['lines.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
@@ -117,6 +119,7 @@ const actions = {
   '/api/boards/restore': (b) => ({ board: boards.restore(b.id) }),
   '/api/boards/change': (b) => { boards.change(b.id, b.set, b.remove); return {}; },
   '/api/assistant/find': (b) => findSources(store, b),
+  '/api/assistant/search': (b) => searchWeb(store, b),
   '/api/assistant/build': (b) => planBoard(store, b),
   '/api/voice/start': () => startVoice(store),
   '/api/voice/audio': (b) => hearVoice(b),

@@ -2,8 +2,24 @@
 export const COLUMN = 320;   // largura de um bloco e dos posts embaixo dele
 export const ACROSS = 150;   // espaço entre as colunas, onde passam as setas
 const DOWN = 90;             // entre um bloco e o de baixo
+const WIDEST = 6;            // colunas até onde um tema comprido pode se dividir
+const ENOUGH = 1100;         // altura de coluna que ainda se lê bem
 const UNDER = 20;            // entre o bloco e os posts dele
 export const HEAD = 52;      // nome de cada coluna, no formato colunas
+
+/** Gráficos e tabelas lado a lado, passando para a linha de baixo quando não cabem. boxes: [{ w, h }]. */
+export function shelve(boxes, room, gap = 30) {
+  let x = 0, y = 0, tall = 0, wide = 0;
+  const spots = boxes.map((b) => {
+    if (x && x + b.w > room) { x = 0; y += tall + gap; tall = 0; }
+    const spot = { x, y };
+    x += b.w + gap;
+    tall = Math.max(tall, b.h);
+    wide = Math.max(wide, x - gap);
+    return spot;
+  });
+  return { spots, w: wide, h: boxes.length ? y + tall : 0 };
+}
 
 /** Coluna de cada bloco pelo caminho mais longo até ele. Setas que voltam não contam. */
 export function layers(count, arrows) {
@@ -25,12 +41,29 @@ export function arrange(plan, cells) {
   const tall = (i) => cells[i].h + cells[i].posts.reduce((sum, h) => sum + UNDER + h, 0);
   const count = plan.blocks.length;
   const col = new Array(count), y = new Array(count).fill(0);
-  let heads = [], arrows = [];
-  if (plan.format === 'colunas') {
+  const heads = [];
+  let arrows = [];
+  const flat = plan.format === 'colunas' || plan.format === 'analise';
+  if (flat) {
     const names = [...new Set(plan.blocks.map((b) => b.column))];
-    const next = names.map(() => (names.some(Boolean) ? HEAD : 0));
-    plan.blocks.forEach((b, i) => { col[i] = names.indexOf(b.column); y[i] = next[col[i]]; next[col[i]] += tall(i) + DOWN / 2; });
-    heads = names.flatMap((text, c) => (text ? [{ x: c * (COLUMN + ACROSS / 2), text }] : []));
+    const themes = names.map((name) => plan.blocks.flatMap((b, i) => (b.column === name ? [i] : [])));
+    // Um tema comprido se divide em mais de uma coluna, para o quadro não virar uma tira.
+    const split = (theme, lanes) => {
+      const ends = new Array(lanes).fill(0);
+      return { spots: theme.map((i) => { const lane = ends.indexOf(Math.min(...ends)), at = ends[lane]; ends[lane] += tall(i) + DOWN / 2; return [i, lane, at]; }), h: Math.max(...ends) };
+    };
+    const lanes = themes.map(() => 1);
+    for (let free = WIDEST - names.length; free > 0; free--) {
+      const heights = themes.map((theme, k) => (theme.length > lanes[k] ? split(theme, lanes[k]).h : 0)), worst = heights.indexOf(Math.max(...heights));
+      if (heights[worst] < ENOUGH) break;
+      lanes[worst]++;
+    }
+    let start = 0;
+    themes.forEach((theme, k) => {
+      for (const [i, lane, at] of split(theme, lanes[k]).spots) { col[i] = start + lane; y[i] = at + (names.some(Boolean) ? HEAD : 0); }
+      if (names[k]) heads.push({ x: start * (COLUMN + ACROSS / 2), text: names[k] });
+      start += lanes[k];
+    });
   } else {
     const { depth, back } = layers(count, plan.arrows);
     depth.forEach((d, i) => { col[i] = d; });
@@ -76,7 +109,7 @@ export function arrange(plan, cells) {
   const first = Math.min(...col);
   col.forEach((c, i) => { col[i] = c - first; });
   const top = Math.min(...y, heads.length ? 0 : Infinity);
-  const step = COLUMN + (plan.format === 'colunas' ? ACROSS / 2 : ACROSS);
+  const step = COLUMN + (flat ? ACROSS / 2 : ACROSS);
   const blocks = y.map((v, i) => ({ x: col[i] * step, y: v - top, col: col[i] }));
   const posts = blocks.map((b, i) => { let at = b.y + cells[i].h + UNDER; return cells[i].posts.map((h) => { const spot = { x: b.x, y: at }; at += h + UNDER; return spot; }); });
   return { blocks, posts, heads, arrows, w: Math.max(...col) * step + COLUMN, h: Math.max(...blocks.map((b, i) => b.y + tall(i))) };
